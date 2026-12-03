@@ -10,6 +10,7 @@ import com.karaoke.backend.service.SmartSongDraftService.DraftAnalyzeResponse;
 import com.karaoke.backend.service.SmartSongDraftService.DraftMedia;
 import com.karaoke.backend.service.SmartSongDraftService.DraftSourceResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -25,6 +26,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
 
 @RestController
@@ -35,6 +43,7 @@ public class AdminSongDraftController {
     private static final int DRAFT_ANALYZE_LIMIT = 24;
     private static final int DRAFT_COMMIT_LIMIT = 12;
     private static final int DRAFT_CANCEL_LIMIT = 30;
+    private static final int MAX_COOKIES_BYTES = 512 * 1024;
     private static final long WINDOW_MILLIS = 10 * 60 * 1000L;
 
     public record YoutubeDraftRequest(String url, String requestId) {
@@ -43,20 +52,29 @@ public class AdminSongDraftController {
     public record CommitDraftRequest(String title, String lyrics, String requestId) {
     }
 
+    public record YoutubeCookiesRequest(String content) {
+    }
+
+    public record YoutubeCookiesStatus(boolean configured, int cookieCount, String updatedAt) {
+    }
+
     private final SmartSongDraftService draftService;
     private final RateLimitService rateLimitService;
     private final AuditLogger auditLogger;
     private final ClientIpResolver clientIpResolver;
+    private final Path youtubeCookiesPath;
 
     public AdminSongDraftController(
             SmartSongDraftService draftService,
             RateLimitService rateLimitService,
             AuditLogger auditLogger,
-            ClientIpResolver clientIpResolver) {
+            ClientIpResolver clientIpResolver,
+            @Value("${YTDLP_COOKIES_FILE:data/cookies/youtube_cookies.txt}") String youtubeCookiesFile) {
         this.draftService = draftService;
         this.rateLimitService = rateLimitService;
         this.auditLogger = auditLogger;
         this.clientIpResolver = clientIpResolver;
+        this.youtubeCookiesPath = Path.of(youtubeCookiesFile);
     }
 
     @PostMapping("/youtube")
@@ -150,6 +168,85 @@ public class AdminSongDraftController {
         auditLogger.event("song_draft.cancel", actor, clientIpResolver.resolve(httpRequest),
                 "requestId=" + requestId);
         return ResponseEntity.accepted().build();
+    }
+
+    @GetMapping("/youtube-cookies")
+    public YoutubeCookiesStatus getYoutubeCookiesStatus() {
+        return readCookiesStatus();
+    }
+
+    @PostMapping("/youtube-cookies")
+    public YoutubeCookiesStatus saveYoutubeCookies(
+            @RequestBody(required = false) YoutubeCookiesRequest req,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        String actor = AdminControllerSupport.actorName(authentication);
+        enforceRateLimit("yt-cookies:" + actor, DRAFT_SOURCE_LIMIT);
+        String raw = req == null || req.content() == null ? "" : req.content().replace("\r\n", "\n").trim();
+        byte[] bytes = raw.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length == 0 || bytes.length > MAX_COOKIES_BYTES) {
+            throw AppException.badRequest("INVALID_UPLOAD");
+        }
+        long validLines = raw.lines()
+                .map(String::trim)
+                .filter(line -> !line.isEmpty() && (!line.startsWith("#") || line.startsWith("#HttpOnly_")))
+                .filter(line -> line.split("\t").length >= 7)
+                .filter(line -> line.contains("youtube.com") || line.contains("google.com"))
+                .count();
+        if (validLines == 0) {
+            throw AppException.badRequest("INVALID_UPLOAD");
+        }
+        String normalized = raw.startsWith("# Netscape HTTP Cookie File")
+                ? raw + "\n"
+                : "# Netscape HTTP Cookie File\n" + raw + "\n";
+        try {
+            Path parent = youtubeCookiesPath.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Path tmp = youtubeCookiesPath.resolveSibling(youtubeCookiesPath.getFileName() + ".tmp");
+            Files.writeString(tmp, normalized, StandardCharsets.UTF_8);
+            Files.move(tmp, youtubeCookiesPath, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException ex) {
+            throw AppException.internal("YOUTUBE_COOKIES_WRITE_FAILED");
+        }
+        auditLogger.event("youtube.cookies.update", actor, clientIpResolver.resolve(httpRequest),
+                "lines=" + validLines);
+        return readCookiesStatus();
+    }
+
+    @DeleteMapping("/youtube-cookies")
+    public YoutubeCookiesStatus clearYoutubeCookies(
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        String actor = AdminControllerSupport.actorName(authentication);
+        enforceRateLimit("yt-cookies:" + actor, DRAFT_SOURCE_LIMIT);
+        try {
+            Files.deleteIfExists(youtubeCookiesPath);
+        } catch (IOException ignored) {
+        }
+        auditLogger.event("youtube.cookies.delete", actor, clientIpResolver.resolve(httpRequest), "");
+        return readCookiesStatus();
+    }
+
+    private YoutubeCookiesStatus readCookiesStatus() {
+        try {
+            if (!Files.isRegularFile(youtubeCookiesPath)) {
+                return new YoutubeCookiesStatus(false, 0, null);
+            }
+            String content = Files.readString(youtubeCookiesPath, StandardCharsets.UTF_8);
+            int count = (int) content.lines()
+                    .map(String::trim)
+                    .filter(line -> !line.isEmpty() && (!line.startsWith("#") || line.startsWith("#HttpOnly_")))
+                    .filter(line -> line.split("\t").length >= 7)
+                    .count();
+            String updatedAt = OffsetDateTime.ofInstant(
+                    Files.getLastModifiedTime(youtubeCookiesPath).toInstant(),
+                    ZoneOffset.UTC).toString();
+            return new YoutubeCookiesStatus(count > 0, count, updatedAt);
+        } catch (IOException ex) {
+            return new YoutubeCookiesStatus(false, 0, null);
+        }
     }
 
     @DeleteMapping("/{draftId}")

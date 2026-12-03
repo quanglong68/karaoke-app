@@ -8,7 +8,9 @@ import com.karaoke.backend.service.GameService;
 import com.karaoke.backend.service.RateLimitService;
 import com.karaoke.backend.service.RoomService;
 import com.karaoke.backend.service.SessionService;
+import com.karaoke.backend.service.TurnCredentialService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,6 +23,7 @@ public class RoomController {
     private static final int REJOIN_LIMIT = 30;
     private static final int LEAVE_LIMIT = 30;
     private static final int LIST_LIMIT = 120;
+    private static final int ICE_LIMIT = 60;
     private static final long WINDOW_MILLIS = 60_000L;
 
     public record CreateRoomRequest(String roomName, String userName) {
@@ -33,13 +36,27 @@ public class RoomController {
     private final GameService gameService;
     private final RateLimitService rateLimitService;
     private final ClientIpResolver clientIpResolver;
+    private final TurnCredentialService turnCredentialService;
 
     public RoomController(RoomService roomService, GameService gameService, RateLimitService rateLimitService,
             ClientIpResolver clientIpResolver) {
+        this(roomService, gameService, rateLimitService, clientIpResolver, new TurnCredentialService("", "", 43200));
+    }
+
+    @Autowired
+    public RoomController(RoomService roomService, GameService gameService, RateLimitService rateLimitService,
+            ClientIpResolver clientIpResolver, TurnCredentialService turnCredentialService) {
         this.roomService = roomService;
         this.gameService = gameService;
         this.rateLimitService = rateLimitService;
         this.clientIpResolver = clientIpResolver;
+        this.turnCredentialService = turnCredentialService;
+    }
+
+    @GetMapping("/ice-servers")
+    public List<TurnCredentialService.IceServerConfig> getIceServers(HttpServletRequest request) {
+        enforceRateLimit(request, "ice", ICE_LIMIT);
+        return turnCredentialService.buildIceServers();
     }
 
     @PostMapping("/create")

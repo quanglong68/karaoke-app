@@ -3,6 +3,7 @@ import type { GameState } from "../types/game";
 import type { RtcSignalPayload } from "../types/socket";
 import type { User } from "../types/user";
 import { applyRemoteDescription, clearPendingIceCandidates, queueIceCandidate } from "../services/iceCandidates";
+import { API_BASE_URL } from "../constants/api";
 import { storage } from "../utils/storage";
 import {
     applyRemoteGain,
@@ -38,9 +39,53 @@ export function parseIceServers(raw: string | undefined): RTCIceServer[] {
     }
 }
 
-const RTC_CONFIG: RTCConfiguration = {
-    iceServers: parseIceServers(import.meta.env.VITE_ICE_SERVERS_JSON as string | undefined),
-};
+const STATIC_ICE_SERVERS: RTCIceServer[] = parseIceServers(
+    import.meta.env.VITE_ICE_SERVERS_JSON as string | undefined,
+);
+const ICE_CACHE_TTL_MS = 30 * 60 * 1000;
+let runtimeIceServers: RTCIceServer[] = STATIC_ICE_SERVERS;
+let runtimeIceFetchedAt = 0;
+let runtimeIcePromise: Promise<RTCIceServer[]> | null = null;
+
+function refreshRuntimeIceServers(onUpdated?: (servers: RTCIceServer[]) => void): Promise<RTCIceServer[]> {
+    const now = Date.now();
+    if (runtimeIceFetchedAt > 0 && now - runtimeIceFetchedAt < ICE_CACHE_TTL_MS) {
+        onUpdated?.(runtimeIceServers);
+        return Promise.resolve(runtimeIceServers);
+    }
+    if (import.meta.env.MODE === "test") {
+        return Promise.resolve(runtimeIceServers);
+    }
+    if (runtimeIcePromise) {
+        return onUpdated ? runtimeIcePromise.then(s => { onUpdated(s); return s; }) : runtimeIcePromise;
+    }
+    if (typeof fetch !== "function" || typeof window === "undefined") {
+        return Promise.resolve(runtimeIceServers);
+    }
+    const base = API_BASE_URL || window.location.origin;
+    if (!base || !base.startsWith("http")) {
+        return Promise.resolve(runtimeIceServers);
+    }
+    const request = fetch(`${base}/api/rooms/ice-servers`, { method: "GET" })
+        .then(async res => {
+            if (!res.ok) return runtimeIceServers;
+            const text = await res.text();
+            const parsed = parseIceServers(text);
+            if (parsed.length > 0) {
+                const hasCustomEnv = Boolean((import.meta.env.VITE_ICE_SERVERS_JSON as string | undefined)?.trim());
+                runtimeIceServers = hasCustomEnv ? [...parsed, ...STATIC_ICE_SERVERS] : parsed;
+                runtimeIceFetchedAt = Date.now();
+            }
+            return runtimeIceServers;
+        })
+        .catch(() => runtimeIceServers)
+        .finally(() => {
+            runtimeIcePromise = null;
+        });
+    runtimeIcePromise = request;
+    return onUpdated ? request.then(s => { onUpdated(s); return s; }) : request;
+}
+
 const MAX_VOLUME_PERCENT = 300;
 const ICE_RESTART_DELAY_MS = 3000;
 const MAX_PEER_RECOVERY_ATTEMPTS = 2;
@@ -128,6 +173,7 @@ export function useRoomVoice({
             showToast("error", "Trình duyệt không hỗ trợ Micro.");
             return null;
         }
+        void refreshRuntimeIceServers();
         const promise = navigator.mediaDevices.getUserMedia({
             audio: {
                 // During a performance the backing track is paused, so echo cancellation
@@ -266,7 +312,16 @@ export function useRoomVoice({
     const createPeerConnection = useCallback((peerId: string) => {
         const existing = peerConnectionsRef.current[peerId];
         if (existing) return existing;
-        const pc = new RTCPeerConnection(RTC_CONFIG);
+        const pc = new RTCPeerConnection({ iceServers: runtimeIceServers });
+        void refreshRuntimeIceServers((updatedServers) => {
+            if (peerConnectionsRef.current[peerId] === pc && typeof pc.setConfiguration === "function") {
+                try {
+                    pc.setConfiguration({ iceServers: updatedServers });
+                } catch {
+                    // Ignore if browser rejects dynamic configuration mid-gathering
+                }
+            }
+        });
         let negotiating = false;
 
         pc.onnegotiationneeded = async () => {
@@ -496,6 +551,7 @@ export function useRoomVoice({
 
     useEffect(() => {
         disposedRef.current = false;
+        void refreshRuntimeIceServers();
         return () => {
             disposedRef.current = true;
             releaseAllMedia();

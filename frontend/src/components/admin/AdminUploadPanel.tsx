@@ -9,6 +9,7 @@ import {
     getAdminErrorMessage,
     isUnauthorized,
     type SongDraftAnalyzeResponse,
+    type YoutubeCookiesStatus,
 } from "../../services/adminService";
 import {
     MIN_LISTEN_SEC,
@@ -127,6 +128,62 @@ const AdminUploadPanel: React.FC<AdminUploadPanelProps> = ({ onUnauthorized, onO
     const [success, setSuccess] = useState("");
     const [lastSavedSongId, setLastSavedSongId] = useState<string | null>(null);
     const [singTestTarget, setSingTestTarget] = useState<SingTestTarget | null>(null);
+
+    const [showCookiesPanel, setShowCookiesPanel] = useState(false);
+    const [cookiesStatus, setCookiesStatus] = useState<YoutubeCookiesStatus | null>(null);
+    const [cookiesText, setCookiesText] = useState("");
+    const [cookiesBusy, setCookiesBusy] = useState(false);
+
+    const handleToggleCookiesPanel = async () => {
+        const next = !showCookiesPanel;
+        setShowCookiesPanel(next);
+        if (next && !cookiesStatus) {
+            setCookiesBusy(true);
+            try {
+                const status = await adminService.getYoutubeCookiesStatus();
+                setCookiesStatus(status);
+            } catch (err) {
+                if (isUnauthorized(err)) onUnauthorized();
+            } finally {
+                setCookiesBusy(false);
+            }
+        }
+    };
+
+    const handleSaveYoutubeCookies = async () => {
+        if (!cookiesText.trim()) return;
+        setCookiesBusy(true);
+        setError("");
+        try {
+            const status = await adminService.saveYoutubeCookies(cookiesText);
+            setCookiesStatus(status);
+            setCookiesText("");
+            setSuccess(`Đã lưu Cookies YouTube (${status.cookieCount} dòng) giúp máy chủ vượt chặn bot 100%.`);
+        } catch (err) {
+            if (isUnauthorized(err)) {
+                onUnauthorized();
+                return;
+            }
+            setError(getAdminErrorMessage(err, "File cookies.txt không đúng chuẩn Netscape (.youtube.com)."));
+        } finally {
+            setCookiesBusy(false);
+        }
+    };
+
+    const handleClearYoutubeCookies = async () => {
+        setCookiesBusy(true);
+        setError("");
+        try {
+            const status = await adminService.clearYoutubeCookies();
+            setCookiesStatus(status);
+            setSuccess("Đã xoá Cookies YouTube khỏi máy chủ.");
+        } catch (err) {
+            if (isUnauthorized(err)) onUnauthorized();
+            else setError(getAdminErrorMessage(err, "Không thể xoá Cookies YouTube."));
+        } finally {
+            setCookiesBusy(false);
+        }
+    };
 
     useEffect(() => {
         if (!busyStage) return;
@@ -755,6 +812,16 @@ const AdminUploadPanel: React.FC<AdminUploadPanelProps> = ({ onUnauthorized, onO
                             <PixelIcon name={busyStage === "loading-source" ? "clock" : "play"} size={14} />
                             {busyStage === "loading-source" ? "Đang tải..." : "Nạp video"}
                         </button>
+                        <button
+                            type="button"
+                            className={`pbtn pbtn--sm${cookiesStatus?.configured ? " pbtn--secondary" : ""}`}
+                            onClick={() => void handleToggleCookiesPanel()}
+                            disabled={Boolean(busyStage)}
+                            title="Cấu hình cookies.txt YouTube để vượt chặn bot trên máy chủ VPS"
+                        >
+                            <PixelIcon name="key" size={14} />
+                            Cookies YT
+                        </button>
                     </form>
                 )}
 
@@ -783,6 +850,67 @@ const AdminUploadPanel: React.FC<AdminUploadPanelProps> = ({ onUnauthorized, onO
                     </div>
                 )}
             </div>
+
+            {mode === "youtube" && showCookiesPanel && (
+                <div className="p-card" style={{ padding: "12px 16px", marginBottom: 12 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+                        <strong className="p-small">
+                            <PixelIcon name="key" size={13} /> Cookies YouTube trên VPS:{" "}
+                            {cookiesStatus?.configured
+                                ? `Đã gắn (${cookiesStatus.cookieCount} dòng)`
+                                : "Chưa gắn (dùng tài khoản phụ để xuất cookies.txt nếu YouTube chặn IP VPS)"}
+                        </strong>
+                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                            <label className="pbtn pbtn--sm" style={{ cursor: "pointer", margin: 0 }}>
+                                Chọn file .txt
+                                <input
+                                    type="file"
+                                    accept=".txt,text/plain"
+                                    style={{ display: "none" }}
+                                    disabled={cookiesBusy}
+                                    onChange={async (e) => {
+                                        const f = e.target.files?.[0];
+                                        if (f) setCookiesText(await f.text());
+                                        e.target.value = "";
+                                    }}
+                                />
+                            </label>
+                            {cookiesStatus?.configured && (
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--danger pbtn--sm"
+                                    disabled={cookiesBusy}
+                                    onClick={() => void handleClearYoutubeCookies()}
+                                >
+                                    <PixelIcon name="trash" size={13} /> Xoá
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                    <textarea
+                        className="p-input"
+                        rows={3}
+                        style={{ width: "100%", fontFamily: "monospace", marginBottom: 8 }}
+                        placeholder="# Netscape HTTP Cookie File — dán nội dung từ tiện ích 'Get cookies.txt LOCALLY' (khuyên dùng tài khoản YouTube phụ ở tab ẩn danh)..."
+                        value={cookiesText}
+                        onChange={e => setCookiesText(e.target.value)}
+                        disabled={cookiesBusy}
+                    />
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                        <button type="button" className="pbtn pbtn--sm" onClick={() => setShowCookiesPanel(false)}>
+                            Đóng
+                        </button>
+                        <button
+                            type="button"
+                            className="pbtn pbtn--primary pbtn--sm"
+                            disabled={cookiesBusy || !cookiesText.trim()}
+                            onClick={() => void handleSaveYoutubeCookies()}
+                        >
+                            <PixelIcon name="check" size={13} /> {cookiesBusy ? "Đang lưu..." : "Lưu Cookies"}
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {error && <div className="admin-alert admin-alert--error" role="alert">{error}</div>}
             {success && (

@@ -13,8 +13,10 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 
 import librosa
@@ -114,7 +116,8 @@ def separate_vocals_mdx(mix_wav_path: str, output_wav_path: str, model_path: str
 
     resolved_model = ensure_uvr_model(model_path)
     sess_opts = ort.SessionOptions()
-    sess_opts.intra_op_num_threads = min(8, max(2, (os.cpu_count() or 4)))
+    max_uvr_threads = max(1, int(os.environ.get("UVR_NUM_THREADS", "2")))
+    sess_opts.intra_op_num_threads = min(max_uvr_threads, max(1, (os.cpu_count() or 2)))
     sess_opts.inter_op_num_threads = 1
     sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     available_providers = ort.get_available_providers()
@@ -286,6 +289,95 @@ def pick_best_subtitle(out_dir: str) -> str | None:
     return candidates[0]
 
 
+PIPED_API_INSTANCES = [
+    "https://pipedapi.kavin.rocks",
+    "https://api.piped.private.coffee",
+    "https://pipedapi.tokhmi.xyz",
+    "https://pipedapi.moomoo.me",
+]
+
+
+def _is_tcp_reachable(url_str: str, timeout_sec: float = 0.8) -> bool:
+    if not url_str:
+        return False
+    try:
+        parsed = urllib.parse.urlparse(url_str)
+        host = parsed.hostname
+        port = parsed.port or (443 if parsed.scheme in ("https", "wss") else 80)
+        if not host:
+            return False
+        with socket.create_connection((host, port), timeout=timeout_sec):
+            return True
+    except OSError:
+        return False
+
+
+def _extract_youtube_id(url: str) -> str | None:
+    match = re.search(r"(?:v=|youtu\.be/|shorts/)([A-Za-z0-9_-]{11})", url or "")
+    return match.group(1) if match else None
+
+
+def _clean_partial_youtube_files(out_dir: str) -> None:
+    for p in glob.glob(os.path.join(out_dir, "source*")):
+        try:
+            if os.path.isfile(p):
+                os.remove(p)
+        except OSError:
+            pass
+
+
+def _try_piped_fallback(video_id: str, out_dir: str, ffmpeg_exe: str) -> dict | None:
+    for api_base in PIPED_API_INSTANCES:
+        try:
+            req = urllib.request.Request(
+                f"{api_base}/streams/{video_id}",
+                headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            duration = float(data.get("duration") or 0)
+            if duration <= 0 or duration > MAX_YOUTUBE_DURATION_SEC:
+                continue
+            video_streams = [
+                s for s in (data.get("videoStreams") or [])
+                if s.get("url") and int(s.get("height") or 0) <= 720 and not s.get("videoOnly", True)
+            ]
+            audio_only = [s for s in (data.get("audioStreams") or []) if s.get("url")]
+            video_only = [
+                s for s in (data.get("videoStreams") or [])
+                if s.get("url") and 240 <= int(s.get("height") or 0) <= 720 and s.get("videoOnly", False)
+            ]
+            target_mp4 = os.path.join(out_dir, "source.mp4")
+            if video_streams:
+                best_muxed = sorted(video_streams, key=lambda x: int(x.get("height") or 0), reverse=True)[0]
+                run_ffmpeg([
+                    ffmpeg_exe, "-y", "-i", best_muxed["url"],
+                    "-t", str(MAX_YOUTUBE_DURATION_SEC + 5),
+                    "-c", "copy", "-movflags", "+faststart", target_mp4,
+                ])
+            elif video_only and audio_only:
+                best_v = sorted(video_only, key=lambda x: int(x.get("height") or 0), reverse=True)[0]
+                best_a = sorted(audio_only, key=lambda x: int(x.get("bitrate") or 0), reverse=True)[0]
+                run_ffmpeg([
+                    ffmpeg_exe, "-y", "-i", best_v["url"], "-i", best_a["url"],
+                    "-t", str(MAX_YOUTUBE_DURATION_SEC + 5),
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                    "-c:a", "aac", "-movflags", "+faststart", target_mp4,
+                ])
+            else:
+                continue
+
+            if os.path.isfile(target_mp4) and 0 < os.path.getsize(target_mp4) <= MAX_YOUTUBE_BYTES:
+                return {
+                    "title": str(data.get("title") or "").strip(),
+                    "videoPath": target_mp4,
+                }
+        except Exception:
+            _clean_partial_youtube_files(out_dir)
+            continue
+    return None
+
+
 def cmd_youtube(args: argparse.Namespace) -> None:
     import yt_dlp
 
@@ -293,7 +385,23 @@ def cmd_youtube(args: argparse.Namespace) -> None:
     os.makedirs(args.out_dir, exist_ok=True)
     outtmpl = os.path.join(args.out_dir, "source.%(ext)s")
 
-    ydl_opts = {
+    proxy_url = (os.environ.get("YTDLP_PROXY") or "").strip()
+    pot_url = (os.environ.get("YTDLP_POT_URL") or "").strip()
+    cookies_file = (os.environ.get("YTDLP_COOKIES_FILE") or "").strip()
+
+    proxy_ok = _is_tcp_reachable(proxy_url)
+    pot_ok = _is_tcp_reachable(pot_url)
+    has_cookies = bool(cookies_file and os.path.isfile(cookies_file))
+
+    def _duration_guard(info_dict: dict, *, incomplete: bool = False):
+        if incomplete:
+            return None
+        duration = float(info_dict.get("duration") or 0)
+        if duration <= 0 or duration > MAX_YOUTUBE_DURATION_SEC:
+            raise RuntimeError(f"VIDEO_DURATION_OUT_OF_RANGE:{duration}")
+        return None
+
+    base_opts: dict = {
         "format": "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]",
         "merge_output_format": "mp4",
         "outtmpl": outtmpl,
@@ -307,15 +415,123 @@ def cmd_youtube(args: argparse.Namespace) -> None:
         "subtitleslangs": ["vi.*", "vi", "en.*", "en"],
         "subtitlesformat": "vtt/srt/best",
         "socket_timeout": 20,
+        "retries": 2,
+        "fragment_retries": 2,
+        "match_filter": _duration_guard,
         "allowed_extractors": ["youtube", "youtube:tab"],
     }
+    if has_cookies:
+        base_opts["cookiefile"] = cookies_file
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(args.url, download=False)
-        duration = float(info.get("duration") or 0)
-        if duration <= 0 or duration > MAX_YOUTUBE_DURATION_SEC:
-            raise RuntimeError(f"VIDEO_DURATION_OUT_OF_RANGE:{duration}")
-        info = ydl.extract_info(args.url, download=True)
+    ipv4_proxy_url = proxy_url.replace("socks5h://", "socks5://") if proxy_url else ""
+
+    profiles: list[tuple[str, dict]] = []
+    if has_cookies and pot_ok:
+        profiles.append((
+            "cookies+direct+pot",
+            {
+                "extractor_args": {
+                    "youtube": {"player_client": ["web", "mweb"]},
+                    "youtubepot-bgutilhttp": {"base_url": [pot_url]},
+                },
+            },
+        ))
+        if proxy_ok:
+            profiles.append((
+                "cookies+warp+pot",
+                {
+                    "proxy": ipv4_proxy_url,
+                    "source_address": "0.0.0.0",
+                    "extractor_args": {
+                        "youtube": {"player_client": ["web", "mweb"]},
+                        "youtubepot-bgutilhttp": {"base_url": [pot_url]},
+                    },
+                },
+            ))
+    elif has_cookies:
+        profiles.append((
+            "cookies+direct",
+            {
+                "extractor_args": {
+                    "youtube": {"player_client": ["web", "mweb"]},
+                },
+            },
+        ))
+    if proxy_ok and pot_ok:
+        profiles.append((
+            "warp-ipv4+safari+pot",
+            {
+                "proxy": ipv4_proxy_url,
+                "source_address": "0.0.0.0",
+                "extractor_args": {
+                    "youtube": {"player_client": ["web_safari", "mweb"]},
+                    "youtubepot-bgutilhttp": {"base_url": [pot_url]},
+                },
+            },
+        ))
+        profiles.append((
+            "warp+pot",
+            {
+                "proxy": proxy_url,
+                "extractor_args": {
+                    "youtube": {"player_client": ["web_safari", "mweb", "web"]},
+                    "youtubepot-bgutilhttp": {"base_url": [pot_url]},
+                },
+            },
+        ))
+    if pot_ok:
+        profiles.append((
+            "direct+safari+pot",
+            {
+                "source_address": "0.0.0.0",
+                "extractor_args": {
+                    "youtube": {"player_client": ["web_safari", "mweb", "tv_simply"]},
+                    "youtubepot-bgutilhttp": {"base_url": [pot_url]},
+                },
+            },
+        ))
+    if proxy_ok:
+        profiles.append((
+            "warp+safari",
+            {
+                "proxy": ipv4_proxy_url,
+                "source_address": "0.0.0.0",
+                "extractor_args": {
+                    "youtube": {"player_client": ["web_safari", "mweb"]},
+                },
+            },
+        ))
+    profiles.append((
+        "direct+default",
+        {
+            "extractor_args": {
+                "youtube": {"player_client": ["web_safari", "mweb", "web"]},
+            },
+        },
+    ))
+
+    info = None
+    last_err: Exception | None = None
+    for profile_name, extra in profiles:
+        _clean_partial_youtube_files(args.out_dir)
+        ydl_opts = {**base_opts, **extra}
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(args.url, download=True)
+                break
+        except Exception as err:
+            if "VIDEO_DURATION_OUT_OF_RANGE" in str(err):
+                raise
+            last_err = err
+            print(f"[yt-dlp:{profile_name}] failed: {err}", file=sys.stderr, flush=True)
+            continue
+
+    if info is None:
+        video_id = _extract_youtube_id(args.url)
+        piped = _try_piped_fallback(video_id, args.out_dir, ffmpeg_exe) if video_id else None
+        if piped is None:
+            raise RuntimeError(f"Không thể tải video YouTube sau mọi phương án: {last_err}")
+        info = {"title": piped["title"]}
 
     video_candidates = [
         p

@@ -138,6 +138,12 @@ export interface BatchTestModelsResponse {
     items: BatchModelTestItem[];
 }
 
+export interface YoutubeCookiesStatus {
+    configured: boolean;
+    cookieCount: number;
+    updatedAt: string | null;
+}
+
 export interface SongDraftSourceResponse {
     draftId: string;
     suggestedTitle: string;
@@ -388,6 +394,18 @@ export const adminService = {
     },
     deleteSongDraft: async (draftId: string): Promise<void> => {
         await API.delete(`/api/admin/song-drafts/${encodeURIComponent(draftId)}`);
+    },
+    getYoutubeCookiesStatus: async (): Promise<YoutubeCookiesStatus> => {
+        const response = await API.get<YoutubeCookiesStatus>("/api/admin/song-drafts/youtube-cookies");
+        return response.data;
+    },
+    saveYoutubeCookies: async (content: string): Promise<YoutubeCookiesStatus> => {
+        const response = await API.post<YoutubeCookiesStatus>("/api/admin/song-drafts/youtube-cookies", { content });
+        return response.data;
+    },
+    clearYoutubeCookies: async (): Promise<YoutubeCookiesStatus> => {
+        const response = await API.delete<YoutubeCookiesStatus>("/api/admin/song-drafts/youtube-cookies");
+        return response.data;
     },
     testSongScore: async (
         songId: string,

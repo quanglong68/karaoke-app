@@ -5,7 +5,17 @@ services:
     image: postgres:16-alpine
     container_name: karaoke-prod-postgres
     restart: unless-stopped
+    mem_limit: 256m
+    command: >
+      postgres
+      -c shared_buffers=64MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=32MB
+      -c effective_cache_size=160MB
+      -c max_connections=30
+      -c timezone=Asia/Ho_Chi_Minh
     environment:
+      TZ: Asia/Ho_Chi_Minh
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
@@ -20,21 +30,40 @@ services:
     networks:
       - karaoke
 
+  pot-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider:deno
+    container_name: karaoke-prod-pot
+    restart: unless-stopped
+    init: true
+    mem_limit: 192m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    expose:
+      - "4416"
+    networks:
+      - karaoke
+
   backend:
     build:
       context: ./backend
     image: karaoke-backend:prod
     container_name: karaoke-prod-backend
     restart: unless-stopped
+    mem_limit: 1550m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy
+      pot-provider:
+        condition: service_started
     environment:
+      TZ: Asia/Ho_Chi_Minh
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       DB_USERNAME: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-8}
       APP_ALLOWED_ORIGINS: ${APP_ALLOWED_ORIGINS:?APP_ALLOWED_ORIGINS is required, e.g. https://karaoke.example.com}
       ADMIN_COOKIE_SECURE: "true"
       # Must be set explicitly: true only when the entrypoint nginx overwrites
@@ -54,8 +83,19 @@ services:
       APP_LEGACY_IMPORT_ENABLED: ${APP_LEGACY_IMPORT_ENABLED:-false}
       APP_LEGACY_IMPORT_PATH: ${APP_LEGACY_IMPORT_PATH:-data/songs.json}
       EXTRACT_TIMEOUT_SECONDS: ${EXTRACT_TIMEOUT_SECONDS:-300}
-      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=75}
+      YTDLP_POT_URL: ${YTDLP_POT_URL:-http://pot-provider:4416}
+      YTDLP_PROXY: ${YTDLP_PROXY:-socks5://host.docker.internal:40001}
+      YTDLP_COOKIES_FILE: ${YTDLP_COOKIES_FILE:-/app/data/cookies/youtube_cookies.txt}
+      TURN_URLS: ${TURN_URLS:-}
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:-}
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      UVR_NUM_THREADS: "2"
+      JAVA_OPTS: ${JAVA_OPTS:--XX:+UseG1GC -Xms256m -Xmx450m -XX:MaxMetaspaceSize=160m -Xss512k -XX:+UseStringDeduplication -Duser.timezone=Asia/Ho_Chi_Minh}
     # Never publish 8080: only the frontend nginx should reach the API.
+    volumes:
+      - ytcookies:/app/data/cookies
     expose:
       - "8080"
     healthcheck:
@@ -73,6 +113,7 @@ services:
     image: karaoke-frontend:prod
     container_name: karaoke-prod-frontend
     restart: unless-stopped
+    mem_limit: 64m
     depends_on:
       backend:
         condition: service_healthy
@@ -90,6 +131,7 @@ services:
 
 volumes:
   pgdata:
+  ytcookies:
 
 networks:
   karaoke:
