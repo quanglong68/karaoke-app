@@ -16,9 +16,17 @@ interface MascotProps {
     label?: string;
     pokeable?: boolean;
     headOnly?: boolean;
+    sleeping?: boolean;
 }
 
-export default function Mascot({ size = 64, className, label, pokeable = true, headOnly = false }: MascotProps) {
+export default function Mascot({
+    size = 64,
+    className,
+    label,
+    pokeable = true,
+    headOnly = false,
+    sleeping = false,
+}: MascotProps) {
     const svgRef = useRef<SVGSVGElement>(null);
     const pokeTimer = useRef<number | undefined>(undefined);
     const [glance, setGlance] = useState({ x: 0, y: 0 });
@@ -26,6 +34,7 @@ export default function Mascot({ size = 64, className, label, pokeable = true, h
     const [poked, setPoked] = useState(false);
 
     useEffect(() => {
+        if (sleeping) return;
         if (!window.matchMedia("(pointer: fine)").matches) return;
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
@@ -51,9 +60,10 @@ export default function Mascot({ size = 64, className, label, pokeable = true, h
             window.removeEventListener("pointermove", handleMove);
             if (frame) window.cancelAnimationFrame(frame);
         };
-    }, []);
+    }, [sleeping]);
 
     useEffect(() => {
+        if (sleeping) return;
         let openTimer = 0;
         let blinkTimer = 0;
         const schedule = () => {
@@ -70,7 +80,7 @@ export default function Mascot({ size = 64, className, label, pokeable = true, h
             window.clearTimeout(openTimer);
             window.clearTimeout(blinkTimer);
         };
-    }, []);
+    }, [sleeping]);
 
     useEffect(() => () => window.clearTimeout(pokeTimer.current), []);
 
@@ -124,7 +134,23 @@ export default function Mascot({ size = 64, className, label, pokeable = true, h
                 <rect x="10" y="17" width="3" height="2" fill={BLUSH} />
                 <rect x="27" y="17" width="3" height="2" fill={BLUSH} />
 
-                {blink ? (
+                {sleeping ? (
+                    <>
+                        {/* Đôi mắt nhắm ngủ lim dim + mi cong */}
+                        <rect x="12" y="14" width="1" height="1" fill={INK} />
+                        <rect x="13" y="15" width="4" height="1" fill={INK} />
+                        <rect x="23" y="15" width="4" height="1" fill={INK} />
+                        <rect x="27" y="14" width="1" height="1" fill={INK} />
+                        {/* Chữ Zzz pixel nhỏ bay lên bên góc phải */}
+                        <rect x="33" y="4" width="4" height="1" fill={ROSE} />
+                        <rect x="35" y="5" width="1" height="1" fill={ROSE} />
+                        <rect x="34" y="6" width="1" height="1" fill={ROSE} />
+                        <rect x="33" y="7" width="4" height="1" fill={ROSE} />
+                        <rect x="30" y="9" width="3" height="1" fill={INK} />
+                        <rect x="31" y="10" width="1" height="1" fill={INK} />
+                        <rect x="30" y="11" width="3" height="1" fill={INK} />
+                    </>
+                ) : blink ? (
                     <>
                         <rect x="13" y="15" width="4" height="1" fill={INK} />
                         <rect x="23" y="15" width="4" height="1" fill={INK} />
@@ -139,9 +165,15 @@ export default function Mascot({ size = 64, className, label, pokeable = true, h
                 )}
 
                 <rect x="19" y="17" width="2" height="2" fill={ROSE} />
-                <rect x="18" y="19" width="1" height="1" fill={INK} />
-                <rect x="19" y="20" width="2" height="1" fill={INK} />
-                <rect x="21" y="19" width="1" height="1" fill={INK} />
+                {sleeping ? (
+                    <rect x="19" y="19" width="2" height="2" fill={INK} />
+                ) : (
+                    <>
+                        <rect x="18" y="19" width="1" height="1" fill={INK} />
+                        <rect x="19" y="20" width="2" height="1" fill={INK} />
+                        <rect x="21" y="19" width="1" height="1" fill={INK} />
+                    </>
+                )}
 
                 <rect x="10" y="4" width="5" height="5" fill={INK} />
                 <rect x="11" y="5" width="3" height="4" fill={FUR} />

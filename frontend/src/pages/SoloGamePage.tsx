@@ -9,7 +9,6 @@ import SupporterTipBox from "../components/support/SupporterTipBox";
 import PixelIcon from "../components/ui/PixelIcon";
 import PixelAvatar from "../components/ui/PixelAvatar";
 import Mascot from "../components/ui/Mascot";
-import ServerSleepBanner from "../components/ui/ServerSleepBanner";
 import Toast from "../components/ui/Toast";
 import { useToast } from "../hooks/useToast";
 import { usePitchCapture } from "../hooks/usePitchCapture";
@@ -432,7 +431,6 @@ export default function SoloGamePage() {
             {loadStatus === "error" && (
                 <div className="stage-placeholder">
                     <div className="stage-placeholder-card">
-                        <ServerSleepBanner />
                         <PixelIcon name="warning" size={28} />
                         <strong>Không mở được phòng Solo</strong>
                         <p className="p-tiny p-muted">{loadError}</p>

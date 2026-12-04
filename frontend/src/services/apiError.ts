@@ -16,7 +16,7 @@ export const getApiErrorMessage = (error: unknown, fallback: string): string => 
     if (axios.isAxiosError<ApiErrorBody>(error)) {
         const status = error.response?.status;
         if (!error.response || status === 502 || status === 503 || status === 504) {
-            return "Máy chủ Karaoke đang tạm nghỉ bảo trì (khung định kỳ 01:00 – 07:00 sáng) hoặc đang khởi động lại. Mong bạn thông cảm thử lại sau nhé!";
+            return "Máy chủ Karaoke đang tạm dừng bảo trì nâng cấp hệ thống. Mong bạn thông cảm và quay trở lại lúc 07:00 sáng nhé!";
         }
         return error.response?.data?.message || fallback;
     }

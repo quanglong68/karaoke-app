@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PixelIcon from "../components/ui/PixelIcon";
-import ServerSleepBanner from "../components/ui/ServerSleepBanner";
 import { adminService, getAdminErrorCode, getAdminErrorMessage } from "../services/adminService";
 
 const loginErrorMessage = (error: unknown): string => {
@@ -94,8 +93,6 @@ const AdminLoginPage: React.FC = () => {
                     <p className="p-muted p-tiny">
                         Chỉ tài khoản quản trị mới thêm được bài hát vào hệ thống.
                     </p>
-
-                    <ServerSleepBanner />
 
                     {checkingSession ? (
                         <div className="admin-note">

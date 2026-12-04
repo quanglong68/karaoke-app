@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import PixelIcon from "./PixelIcon";
+import Mascot from "./Mascot";
 import { API_BASE_URL } from "../../constants/api";
 import { notifyServerSleep, subscribeServerSleep } from "../../services/serverSleepEvents";
 
@@ -23,9 +24,9 @@ export default function ServerSleepBanner() {
     const [detectedSleep, setDetectedSleep] = useState(false);
     const [clock, setClock] = useState(() => getVietnamClock());
     const [checking, setChecking] = useState(false);
-    const [dismissed, setDismissed] = useState(false);
+    const [preSleepDismissed, setPreSleepDismissed] = useState(false);
+    const [modalDismissed, setModalDismissed] = useState(false);
 
-    const nightHour = clock.hour >= 1 && clock.hour < 7;
     const preSleepWarning = clock.hour === 0 && clock.minute >= 40;
 
     const checkServerAwake = useCallback(async () => {
@@ -45,7 +46,8 @@ export default function ServerSleepBanner() {
             setDetectedSleep(sleeping);
             notifyServerSleep(sleeping);
             if (!sleeping) {
-                setDismissed(false);
+                setPreSleepDismissed(false);
+                setModalDismissed(false);
             }
         } catch {
             setDetectedSleep(true);
@@ -57,9 +59,14 @@ export default function ServerSleepBanner() {
 
     useEffect(() => {
         const unsub = subscribeServerSleep((sleeping) => {
-            setDetectedSleep(sleeping);
-            if (sleeping) {
-                setDismissed(false);
+            setDetectedSleep((prev) => {
+                if (sleeping && !prev) {
+                    setModalDismissed(false);
+                }
+                return sleeping;
+            });
+            if (!sleeping) {
+                setModalDismissed(false);
             }
         });
         void checkServerAwake();
@@ -76,57 +83,127 @@ export default function ServerSleepBanner() {
         };
     }, [checkServerAwake]);
 
-    if (dismissed || (!detectedSleep && !nightHour && !preSleepWarning)) {
-        return null;
-    }
+    if (detectedSleep && !modalDismissed) {
+        return (
+            <div className="p-modal-scrim kb-sleep-modal-scrim">
+                <div
+                    className="p-modal kb-sleep-modal"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="karaoke-maintenance-title"
+                >
+                    <div className="p-window-bar">
+                        <span className="p-window-dots" aria-hidden="true">
+                            <i /><i /><i />
+                        </span>
+                        <span className="p-window-title pixel-label">KARAOKE-SLEEP.EXE</span>
+                        <button
+                            type="button"
+                            className="pbtn pbtn--sm pbtn--icon kb-sleep-modal__x"
+                            onClick={() => setModalDismissed(true)}
+                            aria-label="Đóng thông báo bảo trì"
+                        >
+                            <PixelIcon name="close" size={16} />
+                        </button>
+                    </div>
 
-    const titleText = detectedSleep
-        ? nightHour
-            ? "Quán Karaoke đang tạm nghỉ bảo trì đêm (01:00 – 07:00 sáng)!"
-            : "Máy chủ Karaoke đang tạm dừng bảo trì nâng cấp!"
-        : preSleepWarning
-            ? `Sắp đến giờ bảo trì đêm (${clock.label} – nghỉ lúc 01:00):`
-            : "Quán Karaoke tạm nghỉ đêm (01:00 – 07:00 sáng):";
+                    <div className="kb-sleep-modal__body">
+                        <div className="kb-sleep-mascot-box">
+                            <Mascot
+                                size={92}
+                                sleeping
+                                pokeable={false}
+                                label="Miu đang ngủ giữ giọng"
+                            />
+                            <span className="p-chip p-chip--mustard">
+                                <PixelIcon name="clock" size={14} />
+                                Mở quán: 07:00 sáng – 01:00 đêm
+                            </span>
+                        </div>
 
-    const bodyText = detectedSleep
-        ? nightHour
-            ? "Máy chủ gói sinh viên tự nghỉ tiết kiệm chi phí từ 01:00 đến 07:00 sáng hằng ngày. Hẹn bạn 07:00 sáng quay lại hát tiếp nha! Vé Chủ Phòng 3k tự động cộng bù +8h (32h) để không thiệt giờ nào."
-            : "Mong bạn thông cảm chờ ít phút hoặc bấm Thử lại để kiểm tra kết nối máy chủ."
-        : preSleepWarning
-            ? "Hệ thống sẽ tự nghỉ bảo trì lúc 01:00 – 07:00 sáng để sao lưu dữ liệu. Vé Chủ Phòng 3k đã cộng bù sẵn +8h (32h) nhé!"
-            : "Giờ mở quán hằng ngày là 07:00 sáng – 01:00 đêm. Hẹn gặp lại bạn lúc 07:00 sáng!";
+                        <h2 id="karaoke-maintenance-title" className="kb-sleep-modal__title">
+                            Máy chủ đang tạm dừng bảo trì
+                        </h2>
 
-    return (
-        <aside
-            className={`kb-sleep-banner${detectedSleep ? " kb-sleep-banner--offline" : ""}`}
-            role="status"
-            aria-label="Thông báo trạng thái máy chủ Karaoke"
-        >
-            <div className="kb-sleep-banner__text">
-                <PixelIcon name="clock" size={18} />
-                <div>
-                    <strong>{titleText}</strong> <span>{bodyText}</span>
+                        <p className="kb-sleep-modal__desc">
+                            Máy chủ đang tạm dừng bảo trì nâng cấp hệ thống. Mong bạn thông cảm và quay trở lại hát cùng tụi mình lúc{" "}
+                            <strong>07:00 sáng</strong> nhé!
+                        </p>
+
+                        <p className="kb-sleep-modal__note">
+                            <PixelIcon name="sparkles" size={14} />
+                            <span>
+                                Vé Chủ Phòng 3k tự động cộng bù <strong>+8 tiếng (thành 32 tiếng)</strong> để không bị thiệt giờ nghỉ đêm nào nha.
+                            </span>
+                        </p>
+
+                        <div className="kb-sleep-modal__actions">
+                            <button
+                                type="button"
+                                className="pbtn pbtn--primary"
+                                onClick={() => void checkServerAwake()}
+                                disabled={checking}
+                            >
+                                <PixelIcon name="refresh" size={15} />
+                                {checking ? "Đang kiểm tra kết nối..." : "Kiểm tra kết nối lại"}
+                            </button>
+                            <button
+                                type="button"
+                                className="pbtn pbtn--ghost"
+                                onClick={() => setModalDismissed(true)}
+                            >
+                                Đóng tạm xem sảnh
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
-            <div className="kb-sleep-banner__actions">
-                <button
-                    type="button"
-                    className="pbtn pbtn--sm"
-                    onClick={() => void checkServerAwake()}
-                    disabled={checking}
-                >
-                    <PixelIcon name="refresh" size={14} />
-                    {checking ? "Đang thử..." : "Thử lại"}
-                </button>
-                <button
-                    type="button"
-                    className="kb-sleep-banner__close"
-                    onClick={() => setDismissed(true)}
-                    aria-label="Ẩn thông báo bảo trì"
-                >
-                    <PixelIcon name="close" size={14} />
-                </button>
-            </div>
-        </aside>
-    );
+        );
+    }
+
+    if (detectedSleep && modalDismissed) {
+        return (
+            <button
+                type="button"
+                className="kb-sleep-pill"
+                onClick={() => setModalDismissed(false)}
+                aria-label="Mở lại thông báo bảo trì máy chủ Karaoke"
+            >
+                <PixelIcon name="clock" size={15} />
+                <span>Máy chủ tạm nghỉ · Hẹn 07:00 sáng</span>
+            </button>
+        );
+    }
+
+    if (!detectedSleep && preSleepWarning && !preSleepDismissed) {
+        return (
+            <aside
+                className="kb-sleep-banner"
+                role="status"
+                aria-label="Thông báo sắp đến giờ bảo trì máy chủ Karaoke"
+            >
+                <div className="kb-sleep-banner__text">
+                    <PixelIcon name="clock" size={18} />
+                    <div>
+                        <strong>Sắp đến giờ bảo trì đêm ({clock.label} – nghỉ lúc 01:00):</strong>{" "}
+                        <span>
+                            Hệ thống sẽ tạm nghỉ bảo trì lúc 01:00 – 07:00 sáng để sao lưu dữ liệu. Vé Chủ Phòng 3k đã cộng bù sẵn +8h (32h) nhé!
+                        </span>
+                    </div>
+                </div>
+                <div className="kb-sleep-banner__actions">
+                    <button
+                        type="button"
+                        className="kb-sleep-banner__close"
+                        onClick={() => setPreSleepDismissed(true)}
+                        aria-label="Ẩn thông báo bảo trì"
+                    >
+                        <PixelIcon name="close" size={14} />
+                    </button>
+                </div>
+            </aside>
+        );
+    }
+
+    return null;
 }

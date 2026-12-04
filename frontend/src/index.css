@@ -3677,6 +3677,114 @@ input[type="file"].p-input::file-selector-button {
   flex-shrink: 0;
 }
 
+.kb-sleep-modal-scrim {
+  z-index: 2200;
+}
+
+.kb-sleep-modal {
+  width: min(460px, 94vw);
+  overflow: hidden;
+  padding: 0;
+}
+
+.kb-sleep-modal__x {
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: auto;
+}
+
+.kb-sleep-modal__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 20px 22px 24px;
+}
+
+.kb-sleep-mascot-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 16px 14px 12px;
+  background: radial-gradient(circle at 50% 45%, #fff9ed 0%, var(--cream) 72%);
+  border: 2px dashed rgba(67, 49, 61, 0.35);
+  border-radius: var(--radius);
+}
+
+.kb-sleep-modal__title {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: clamp(1.25rem, 3.5vw, 1.55rem);
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.kb-sleep-modal__desc {
+  margin: 0;
+  font-size: 0.96rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.kb-sleep-modal__note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+  background: var(--mustard-soft);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+}
+
+.kb-sleep-modal__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 2px;
+}
+
+.kb-sleep-modal__actions .pbtn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.kb-sleep-pill {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 1400;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--mustard-soft);
+  border: var(--border-w) solid var(--ink);
+  border-radius: 999px;
+  box-shadow: var(--pixel-shadow);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), background 0.2s ease;
+}
+
+.kb-sleep-pill:hover {
+  transform: translateY(-2px);
+  background: var(--cream);
+}
+
 .kb-solo-cta {
   margin-top: 8px;
 }

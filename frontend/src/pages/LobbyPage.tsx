@@ -10,7 +10,6 @@ import LobbyModal, { type PlayMode } from "../components/lobby/LobbyModal";
 import { useToast } from "../hooks/useToast";
 import { storage } from "../utils/storage";
 import { preloadVideo } from "../utils/videoPreload";
-import ServerSleepBanner from "../components/ui/ServerSleepBanner";
 import SoloChallengeModal from "../components/solo/SoloChallengeModal";
 import SupporterTipBox from "../components/support/SupporterTipBox";
 
@@ -172,7 +171,6 @@ export default function LobbyPage() {
     return (
         <main className="lobby-page">
             <div className="lobby-stack">
-                <ServerSleepBanner />
                 <button
                     type="button"
                     className="pbtn pbtn--sm lobby-admin-btn"

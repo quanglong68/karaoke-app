@@ -4,10 +4,12 @@ import GamePage from './pages/GamePage';
 import SoloGamePage from './pages/SoloGamePage';
 import AdminPage from './pages/AdminPage';
 import AdminLoginPage from './pages/AdminLoginPage';
+import ServerSleepBanner from './components/ui/ServerSleepBanner';
 
 function App() {
   return (
     <BrowserRouter>
+      <ServerSleepBanner />
       <Routes>
         <Route path="/" element={<LobbyPage />} />
         <Route path="/room/:roomId" element={<GamePage />} />
