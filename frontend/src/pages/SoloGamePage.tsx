@@ -9,6 +9,7 @@ import SupporterTipBox from "../components/support/SupporterTipBox";
 import PixelIcon from "../components/ui/PixelIcon";
 import PixelAvatar from "../components/ui/PixelAvatar";
 import Mascot from "../components/ui/Mascot";
+import ServerSleepBanner from "../components/ui/ServerSleepBanner";
 import Toast from "../components/ui/Toast";
 import { useToast } from "../hooks/useToast";
 import { usePitchCapture } from "../hooks/usePitchCapture";
@@ -127,7 +128,7 @@ export default function SoloGamePage() {
             })
             .catch(() => {
                 if (!active) return;
-                setLoadError("Không tải được phòng hát Solo lúc này (server có thể đang ngủ hoặc nghẽn).");
+                setLoadError("Không tải được phòng hát Solo lúc này (máy chủ có thể đang bảo trì khung 01:00 – 07:00 sáng hoặc tạm bận).");
                 setLoadStatus("error");
             });
         return () => {
@@ -431,6 +432,7 @@ export default function SoloGamePage() {
             {loadStatus === "error" && (
                 <div className="stage-placeholder">
                     <div className="stage-placeholder-card">
+                        <ServerSleepBanner />
                         <PixelIcon name="warning" size={28} />
                         <strong>Không mở được phòng Solo</strong>
                         <p className="p-tiny p-muted">{loadError}</p>

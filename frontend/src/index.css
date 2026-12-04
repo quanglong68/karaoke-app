@@ -3630,10 +3630,12 @@ input[type="file"].p-input::file-selector-button {
 
 .kb-sleep-banner {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
+  margin-bottom: 12px;
   background: var(--mustard-soft);
   border: var(--border-w) solid var(--ink);
   border-radius: var(--radius);
@@ -3643,10 +3645,22 @@ input[type="file"].p-input::file-selector-button {
   line-height: 1.45;
 }
 
+.kb-sleep-banner--offline {
+  background: #ede6f7;
+}
+
 .kb-sleep-banner__text {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  flex: 1 1 260px;
+}
+
+.kb-sleep-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .kb-sleep-banner__close {
@@ -3654,8 +3668,8 @@ input[type="file"].p-input::file-selector-button {
   border: 2px solid var(--ink);
   border-radius: var(--radius-sm);
   color: var(--ink);
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -1,5 +1,6 @@
 import axios from "axios";
 import { API_BASE_URL } from "../constants/api";
+import { attachSleepDetection } from "./serverSleepEvents";
 import type { GameSettings } from "../types/room";
 export {
     getApiErrorCode as getAdminErrorCode,
@@ -166,12 +167,14 @@ export interface SongDraftAnalyzeResponse {
     vocalPreviewUrl: string;
 }
 
-const API = axios.create({
-    baseURL: API_BASE_URL,
-    timeout: 15000,
-    withCredentials: true,
-    headers: { "X-Requested-With": "XMLHttpRequest" },
-});
+const API = attachSleepDetection(
+    axios.create({
+        baseURL: API_BASE_URL,
+        timeout: 15000,
+        withCredentials: true,
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+    })
+);
 
 export const adminService = {
     me: async (): Promise<AdminMe> => {
