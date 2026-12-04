@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin
 
-Sitemap: https://karaokebattle.id.vn/sitemap.xml
+Sitemap: https://karaoke.adapt.id.vn/sitemap.xml
