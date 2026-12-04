@@ -24,7 +24,7 @@ public class GameConfigEntity {
     private int maxRounds;
 
     @Column(name = "max_players", nullable = false)
-    private int maxPlayers;
+    private int maxPlayers = 4;
 
     @Column(name = "buzzer_seconds", nullable = false)
     private int buzzerSeconds;
@@ -52,6 +52,18 @@ public class GameConfigEntity {
 
     @Column(name = "lyrics_weight", nullable = false)
     private double lyricsWeight;
+
+    @Column(name = "party_pass_price_vnd", nullable = false)
+    private int partyPassPriceVnd = 3000;
+
+    @Column(name = "party_pass_duration_hours", nullable = false)
+    private int partyPassDurationHours = 32;
+
+    @Column(name = "party_pass_max_players", nullable = false)
+    private int partyPassMaxPlayers = 8;
+
+    @Column(name = "tip_goal_monthly_vnd", nullable = false)
+    private int tipGoalMonthlyVnd = 300000;
 
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;

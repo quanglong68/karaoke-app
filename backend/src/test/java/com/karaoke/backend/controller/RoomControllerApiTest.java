@@ -62,7 +62,7 @@ class RoomControllerApiTest {
                         .content("{\"roomName\":\"Phòng Test\",\"userName\":\"Host\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.room.roomName").value("Phòng Test"))
-                .andExpect(jsonPath("$.room.maxPlayers").value(5))
+                .andExpect(jsonPath("$.room.maxPlayers").value(4))
                 .andExpect(jsonPath("$.settings.maxRounds").value(3))
                 .andExpect(jsonPath("$.sessionToken").isNotEmpty())
                 .andReturn();

@@ -7,6 +7,9 @@ const LEGACY_ROOM_JOIN_TOKEN_KEY = "roomJoinToken";
 const REMOTE_VOLUME_KEY = "karaokeRemoteVolume";
 const PLAYER_VOLUMES_KEY = "karaokePlayerVolumes";
 const REMOTE_VOLUME_DEFAULT = 150;
+const SUPPORTER_PASS_CODE_KEY = "karaokePassCode";
+const SUPPORTER_PASS_TYPE_KEY = "karaokePassType";
+const SUPPORTER_PASS_EXPIRES_KEY = "karaokePassExpiresAt";
 
 // Private mode / storage quota can make localStorage throw; the app must keep
 // working with in-memory defaults instead of crashing during render.
@@ -100,5 +103,28 @@ export const storage = {
     setPlayerVolumes(values: Record<string, number>): void {
         const entries = Object.entries(values).slice(-50);
         write(PLAYER_VOLUMES_KEY, JSON.stringify(Object.fromEntries(entries)));
+    },
+    getPassCode(): string {
+        return read(SUPPORTER_PASS_CODE_KEY) || "";
+    },
+    setPassCode(value: string): void {
+        write(SUPPORTER_PASS_CODE_KEY, value.trim().toUpperCase());
+    },
+    getPassType(): string {
+        return read(SUPPORTER_PASS_TYPE_KEY) || "";
+    },
+    setPassType(value: string): void {
+        write(SUPPORTER_PASS_TYPE_KEY, value);
+    },
+    getPassExpiresAt(): string {
+        return read(SUPPORTER_PASS_EXPIRES_KEY) || "";
+    },
+    setPassExpiresAt(value: string): void {
+        write(SUPPORTER_PASS_EXPIRES_KEY, value);
+    },
+    clearSupporterPass(): void {
+        remove(SUPPORTER_PASS_CODE_KEY);
+        remove(SUPPORTER_PASS_TYPE_KEY);
+        remove(SUPPORTER_PASS_EXPIRES_KEY);
     },
 };

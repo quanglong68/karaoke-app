@@ -2,6 +2,8 @@ import type { GameState } from "../../types/game";
 import type { User } from "../../types/user";
 import type { RankedUser } from "./Leaderboard";
 import PixelIcon from "../ui/PixelIcon";
+import SupporterBadgeChip from "../ui/SupporterBadgeChip";
+import SupporterTipBox from "../support/SupporterTipBox";
 
 interface GameOverlaysProps {
     gameState: GameState;
@@ -125,7 +127,10 @@ export default function GameOverlays({
                                         <span className={`rank-badge${entry.rank <= 3 ? ` rank-badge--${entry.rank}` : ""}`}>
                                             {entry.rank}
                                         </span>
-                                        <span className="rank-name">{entry.user.userName}</span>
+                                        <span className="rank-name">
+                                            {entry.user.userName}
+                                            <SupporterBadgeChip badge={entry.user.badge} />
+                                        </span>
                                         <span className="rank-score">
                                             <PixelIcon name="star" size={12} />
                                             {entry.user.score} điểm
@@ -136,6 +141,10 @@ export default function GameOverlays({
                         ) : (
                             <p className="overlay-text">Chưa có ai ghi điểm.</p>
                         )}
+                        <SupporterTipBox
+                            playerName={rankedPlayers.find((p) => p.userId === userId)?.userName || ""}
+                            compact
+                        />
                     </div>
                 </div>
             )}

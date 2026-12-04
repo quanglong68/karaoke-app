@@ -13,6 +13,7 @@ interface GameMainProps {
     mobileTab: MobileGameTab;
     onMobileTabChange: (tab: MobileGameTab) => void;
     unreadChat: number;
+    rightTabLabel?: string;
 }
 
 export default function GameMain({
@@ -24,6 +25,7 @@ export default function GameMain({
     mobileTab,
     onMobileTabChange,
     unreadChat,
+    rightTabLabel = "Chat",
 }: GameMainProps) {
     return (
         <main className={`game-main-wrap mobile-tab-${mobileTab}`}>
@@ -71,7 +73,7 @@ export default function GameMain({
                             </span>
                         )}
                     </span>
-                    <span>Chat</span>
+                    <span>{rightTabLabel}</span>
                 </button>
             </nav>
         </main>

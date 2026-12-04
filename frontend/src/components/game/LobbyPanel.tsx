@@ -1,6 +1,7 @@
 import type { User } from "../../types/user";
 import PixelIcon from "../ui/PixelIcon";
 import PixelAvatar from "../ui/PixelAvatar";
+import SupporterBadgeChip from "../ui/SupporterBadgeChip";
 
 interface LobbyPanelProps {
     playerList: User[];
@@ -45,6 +46,7 @@ export default function LobbyPanel({ playerList, isHost, onKick, maxPlayers }: L
                         <PixelAvatar seed={user.userId} size={46} />
                         <div className="player-name" title={user.userName}>
                             {user.userName}
+                            <SupporterBadgeChip badge={user.badge} />
                         </div>
                         {user.isHost ? (
                             <span className="player-state">

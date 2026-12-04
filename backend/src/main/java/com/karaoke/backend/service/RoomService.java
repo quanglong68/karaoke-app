@@ -2,19 +2,25 @@ package com.karaoke.backend.service;
 
 import com.karaoke.backend.config.WebSocketSessionRegistry;
 import com.karaoke.backend.exception.AppException;
+import com.karaoke.backend.model.GameSettings;
 import com.karaoke.backend.model.GameState;
 import com.karaoke.backend.model.Room;
 import com.karaoke.backend.model.RoomJoinResponse;
 import com.karaoke.backend.model.RoomView;
 import com.karaoke.backend.model.User;
+import com.karaoke.backend.persistence.SupporterPassEntity;
+import com.karaoke.backend.persistence.SupporterPassRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -36,13 +42,22 @@ public class RoomService {
     private final PresenceRegistry presenceRegistry;
     private final WebSocketSessionRegistry webSocketSessionRegistry;
     private final GameConfigService gameConfigService;
+    private final SupporterPassRepository supporterPassRepository;
 
     public RoomService(SessionService sessionService, PresenceRegistry presenceRegistry,
             WebSocketSessionRegistry webSocketSessionRegistry, GameConfigService gameConfigService) {
+        this(sessionService, presenceRegistry, webSocketSessionRegistry, gameConfigService, null);
+    }
+
+    @Autowired
+    public RoomService(SessionService sessionService, PresenceRegistry presenceRegistry,
+            WebSocketSessionRegistry webSocketSessionRegistry, GameConfigService gameConfigService,
+            SupporterPassRepository supporterPassRepository) {
         this.sessionService = sessionService;
         this.presenceRegistry = presenceRegistry;
         this.webSocketSessionRegistry = webSocketSessionRegistry;
         this.gameConfigService = gameConfigService;
+        this.supporterPassRepository = supporterPassRepository;
     }
 
     public void addRoomRemovalListener(Consumer<String> listener) {
@@ -52,30 +67,72 @@ public class RoomService {
     }
 
     public RoomJoinResponse createRoom(String roomName, String userName) {
+        return createRoom(roomName, userName, null, null, null);
+    }
+
+    public RoomJoinResponse createRoom(
+            String roomName,
+            String userName,
+            String passCode,
+            Integer customMaxRounds,
+            Integer customBuzzerSeconds) {
         if (rooms.size() >= MAX_ACTIVE_ROOMS) {
             throw AppException.unavailable("ROOM_CAPACITY_REACHED");
         }
         String safeRoomName = sanitizeName(roomName, "ROOM_NAME_INVALID", MAX_ROOM_NAME_LENGTH);
         String safeUserName = sanitizeName(userName, "USER_NAME_INVALID", MAX_NAME_LENGTH);
 
+        GameSettings settings = gameConfigService.current();
+        SupporterPassEntity activePass = findValidPass(passCode).orElse(null);
+        boolean isPartyPass = activePass != null && "PARTY_PASS".equals(activePass.getPassType());
+        String badge = isPartyPass ? "VIP_HOST" : (activePass != null ? "SUPPORTER" : "NONE");
+
+        if (isPartyPass) {
+            GameConfigService.PartyPassConfig partyCfg = gameConfigService.partyPassConfig();
+            int rounds = customMaxRounds != null ? Math.max(3, Math.min(10, customMaxRounds)) : settings.maxRounds();
+            int buzzer = customBuzzerSeconds != null ? Math.max(3, Math.min(10, customBuzzerSeconds)) : settings.buzzerSeconds();
+            settings = new GameSettings(
+                    rounds,
+                    Math.max(settings.maxPlayers(), partyCfg.maxPlayers()),
+                    buzzer,
+                    settings.countdownSeconds(),
+                    settings.performanceSeconds(),
+                    settings.minPerformanceSeconds(),
+                    settings.evaluationSeconds(),
+                    settings.nextPhaseDelaySeconds(),
+                    settings.endGameDelaySeconds(),
+                    settings.successScore(),
+                    settings.lyricsWeight()
+            );
+        }
+
         Room room = new Room();
         room.setRoomId(generateRoomId());
         room.setRoomName(safeRoomName);
         room.setGameState(GameState.LOBBY);
-        room.setSettings(gameConfigService.current());
+        room.setSettings(settings);
+        room.setVipRoom(isPartyPass);
 
-        User user = new User(generateUserId(room), safeUserName, 0, true, true);
+        User user = new User(generateUserId(room), safeUserName, 0, true, true, badge);
         room.addUser(user);
         rooms.put(room.getRoomId(), room);
 
         String token = sessionService.issue(room.getRoomId(), user.getUserId());
-        log.info("Room created: {}", room.getRoomId());
+        log.info("Room created: {} (vipRoom={})", room.getRoomId(), isPartyPass);
         return new RoomJoinResponse(RoomView.from(room), user, token, room.getSettings());
     }
 
     public RoomJoinResponse joinRoom(String roomId, String userName) {
+        return joinRoom(roomId, userName, null);
+    }
+
+    public RoomJoinResponse joinRoom(String roomId, String userName, String passCode) {
         String safeUserName = sanitizeName(userName, "USER_NAME_INVALID", MAX_NAME_LENGTH);
         Room room = requireRoom(roomId);
+        SupporterPassEntity activePass = findValidPass(passCode).orElse(null);
+        String badge = activePass == null
+                ? "NONE"
+                : ("PARTY_PASS".equals(activePass.getPassType()) ? "VIP_HOST" : "SUPPORTER");
 
         User user;
         synchronized (room) {
@@ -85,12 +142,20 @@ public class RoomService {
             if (room.getUsers().size() >= room.settingsOrDefault().maxPlayers()) {
                 throw AppException.conflict("ROOM_FULL");
             }
-            user = new User(generateUserId(room), safeUserName, 0, false, false);
+            user = new User(generateUserId(room), safeUserName, 0, false, false, badge);
             room.addUser(user);
         }
 
         String token = sessionService.issue(room.getRoomId(), user.getUserId());
         return new RoomJoinResponse(RoomView.from(room), user, token, room.settingsOrDefault());
+    }
+
+    private Optional<SupporterPassEntity> findValidPass(String rawPassCode) {
+        if (supporterPassRepository == null || rawPassCode == null || rawPassCode.isBlank()) {
+            return Optional.empty();
+        }
+        return supporterPassRepository.findByPassCodeIgnoreCaseAndExpiresAtAfter(
+                rawPassCode.trim(), OffsetDateTime.now());
     }
 
     public RoomJoinResponse rejoin(String sessionToken) {

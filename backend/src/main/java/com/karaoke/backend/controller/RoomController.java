@@ -26,10 +26,21 @@ public class RoomController {
     private static final int ICE_LIMIT = 60;
     private static final long WINDOW_MILLIS = 60_000L;
 
-    public record CreateRoomRequest(String roomName, String userName) {
+    public record CreateRoomRequest(
+            String roomName,
+            String userName,
+            String passCode,
+            Integer customMaxRounds,
+            Integer customBuzzerSeconds) {
+        public CreateRoomRequest(String roomName, String userName) {
+            this(roomName, userName, null, null, null);
+        }
     }
 
-    public record JoinRoomRequest(String roomId, String userName) {
+    public record JoinRoomRequest(String roomId, String userName, String passCode) {
+        public JoinRoomRequest(String roomId, String userName) {
+            this(roomId, userName, null);
+        }
     }
 
     private final RoomService roomService;
@@ -66,7 +77,12 @@ public class RoomController {
         if (body == null) {
             throw AppException.badRequest("INVALID_ROOM_REQUEST");
         }
-        RoomJoinResponse response = roomService.createRoom(body.roomName(), body.userName());
+        RoomJoinResponse response = roomService.createRoom(
+                body.roomName(),
+                body.userName(),
+                body.passCode(),
+                body.customMaxRounds(),
+                body.customBuzzerSeconds());
         gameService.lobbyPhase(response.getRoom().roomId());
         return response;
     }
@@ -84,7 +100,7 @@ public class RoomController {
         if (body == null) {
             throw AppException.badRequest("INVALID_ROOM_REQUEST");
         }
-        RoomJoinResponse response = roomService.joinRoom(body.roomId(), body.userName());
+        RoomJoinResponse response = roomService.joinRoom(body.roomId(), body.userName(), body.passCode());
         gameService.lobbyPhase(body.roomId());
         return response;
     }

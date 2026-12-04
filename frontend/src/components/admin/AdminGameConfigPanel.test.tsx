@@ -19,7 +19,7 @@ vi.mock("../../services/adminService", async () => {
 
 const DEFAULTS: GameSettings = {
     maxRounds: 3,
-    maxPlayers: 5,
+    maxPlayers: 4,
     buzzerSeconds: 5,
     countdownSeconds: 3,
     performanceSeconds: 60,

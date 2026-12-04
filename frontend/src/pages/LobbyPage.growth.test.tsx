@@ -1,0 +1,146 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import LobbyPage from "./LobbyPage";
+import SoloGamePage from "./SoloGamePage";
+import { soloService } from "../services/soloService";
+import { supportService } from "../services/supportService";
+
+vi.mock("../services/soloService", () => ({
+    soloService: {
+        getDailyChallenge: vi.fn(),
+        evaluateSong: vi.fn(),
+        finishChallenge: vi.fn(),
+    },
+}));
+
+vi.mock("../services/supportService", () => ({
+    supportService: {
+        getSummary: vi.fn(),
+        createOrder: vi.fn(),
+        getOrderStatus: vi.fn(),
+        verifyPassCode: vi.fn(),
+    },
+}));
+
+describe("LobbyPage Solo Challenge & Hũ Mì Tôm", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        localStorage.clear();
+        localStorage.setItem("userName", "Ca sĩ Test");
+        Object.defineProperty(window, "matchMedia", {
+            writable: true,
+            configurable: true,
+            value: vi.fn().mockImplementation((query: string) => ({
+                matches: false,
+                media: query,
+                onchange: null,
+                addListener: vi.fn(),
+                removeListener: vi.fn(),
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+                dispatchEvent: vi.fn(),
+            })),
+        });
+    });
+
+    it("hiển thị Hũ Mì Tôm ngắn gọn, chọn nhạc Solo (ngẫu nhiên/tự chọn) và vào phòng Solo toàn màn hình", async () => {
+        vi.mocked(supportService.getSummary).mockResolvedValue({
+            monthlyRaisedVnd: 39000,
+            monthlyGoalVnd: 300000,
+            partyPassPriceVnd: 3000,
+            partyPassDurationHours: 32,
+            partyPassMaxPlayers: 8,
+            recentSupporters: [
+                {
+                    ownerName: "Minh KTX",
+                    passType: "PARTY_PASS",
+                    amountVnd: 3000,
+                    message: "Cứu chủ quán tô mì!",
+                    createdAt: "2026-12-04T01:00:00Z",
+                },
+            ],
+            sepayConfigured: true,
+            sleepCompensationNote: "+8h bù giờ ngủ đêm",
+        });
+
+        vi.mocked(soloService.getDailyChallenge).mockResolvedValueOnce({
+            challengeDate: "2026-12-04",
+            songs: [
+                { id: "s1", songName: "Cắt Đôi Nỗi Sầu", videoUrl: "/v1.mp4", listenDuration: 8, lyrics: "cắt đôi nỗi sầu" },
+                { id: "s2", songName: "See Tình", videoUrl: "/v2.mp4", listenDuration: 8, lyrics: "tình tình tang" },
+                { id: "s3", songName: "Bên Trên Tầng Lầu", videoUrl: "/v3.mp4", listenDuration: 8, lyrics: "em ơi đừng sầu" },
+            ],
+            allSongs: [
+                { id: "s1", songName: "Cắt Đôi Nỗi Sầu", videoUrl: "/v1.mp4", listenDuration: 8, lyrics: "cắt đôi nỗi sầu" },
+                { id: "s2", songName: "See Tình", videoUrl: "/v2.mp4", listenDuration: 8, lyrics: "tình tình tang" },
+                { id: "s3", songName: "Bên Trên Tầng Lầu", videoUrl: "/v3.mp4", listenDuration: 8, lyrics: "em ơi đừng sầu" },
+                { id: "s4", songName: "Nơi Này Có Anh", videoUrl: "/v4.mp4", listenDuration: 10, lyrics: "cầm tay anh dựa vai anh" },
+            ],
+            countdownSeconds: 3,
+            performanceSeconds: 15,
+            minPerformanceSeconds: 3,
+            successThreshold: 55,
+            lyricsWeight: 40,
+            leaderboard: [
+                {
+                    rank: 1,
+                    playerName: "Sơn Tùng Fake",
+                    avatarSeed: "seed-1",
+                    totalScore: 254.6,
+                    songsCompleted: 3,
+                },
+            ],
+        });
+
+        render(
+            <MemoryRouter initialEntries={["/"]}>
+                <Routes>
+                    <Route path="/" element={<LobbyPage />} />
+                    <Route path="/solo" element={<SoloGamePage />} />
+                </Routes>
+            </MemoryRouter>
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText(/39\.000đ \/ 300\.000đ/i)).toBeInTheDocument();
+        });
+        expect(screen.getByText(/Minh KTX/i)).toBeInTheDocument();
+
+        const soloButton = screen.getByRole("button", { name: /Thử thách Solo Hôm Nay/i });
+        fireEvent.click(soloButton);
+
+        await waitFor(() => {
+            expect(screen.getByText("Cắt Đôi Nỗi Sầu")).toBeInTheDocument();
+            expect(screen.getByText(/Sơn Tùng Fake/i)).toBeInTheDocument();
+        });
+
+        // Switch to Tự chọn bài tab and search/verify system catalog
+        fireEvent.click(screen.getByRole("tab", { name: /Tự chọn bài/i }));
+        expect(screen.getByText("Nơi Này Có Anh")).toBeInTheDocument();
+
+        // Enter full-screen Solo Room
+        fireEvent.click(screen.getByRole("button", { name: /Vào phòng hát Solo ngay/i }));
+
+        await waitFor(() => {
+            expect(screen.getByRole("heading", { name: /Karaoke Battle · Solo/i })).toBeInTheDocument();
+            expect(screen.getByRole("button", { name: /Thuộc giai điệu rồi · Vào hát luôn/i })).toBeInTheDocument();
+        });
+        expect(screen.queryByRole("button", { name: /Đập chuông/i })).not.toBeInTheDocument();
+    });
+
+    it("hiển thị trạng thái lỗi và nút Tải lại khi Hũ Mì Tôm gặp lỗi mạng", async () => {
+        vi.mocked(supportService.getSummary).mockRejectedValueOnce(new Error("Network error"));
+
+        render(
+            <MemoryRouter>
+                <LobbyPage />
+            </MemoryRouter>
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText(/Chưa lấy được số hũ mì tôm/i)).toBeInTheDocument();
+        });
+        expect(screen.getByRole("button", { name: /Tải lại/i })).toBeInTheDocument();
+    });
+});

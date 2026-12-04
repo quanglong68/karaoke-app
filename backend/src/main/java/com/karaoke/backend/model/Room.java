@@ -18,6 +18,7 @@ public class Room {
     private long lastActivityEpoch = System.currentTimeMillis();
     /** Snapshot of the admin config taken when the room was created. */
     private GameSettings settings;
+    private boolean vipRoom = false;
 
     private String currentVideoId;
     private User currentPerformanceUser;
