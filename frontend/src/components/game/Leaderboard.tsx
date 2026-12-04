@@ -2,6 +2,7 @@ import { memo } from "react";
 import type { User } from "../../types/user";
 import PixelIcon from "../ui/PixelIcon";
 import PixelAvatar from "../ui/PixelAvatar";
+import SupporterBadgeChip from "../ui/SupporterBadgeChip";
 
 export interface RankedUser extends User {
     rank: number;
@@ -46,6 +47,7 @@ function Leaderboard({
                                     <span className="rank-name" title={user.userName}>
                                         {user.userName}{isMeUser ? " (Bạn)" : ""}
                                     </span>
+                                    <SupporterBadgeChip badge={user.badge} />
                                 </div>
                                 <span className="rank-score">
                                     <PixelIcon name="star" size={13} />

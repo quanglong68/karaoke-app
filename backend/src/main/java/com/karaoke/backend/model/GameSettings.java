@@ -18,7 +18,7 @@ public record GameSettings(
         double lyricsWeight) {
 
     public static GameSettings defaults() {
-        return new GameSettings(3, 5, 5, 3, 60, 15, 15, 3, 5, 70, 0.4);
+        return new GameSettings(3, 4, 5, 3, 60, 15, 15, 3, 5, 70, 0.4);
     }
 
     public int performanceSecondsMillis() {

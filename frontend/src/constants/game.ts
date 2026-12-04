@@ -4,7 +4,7 @@ import type { GameSettings } from "../types/room";
 // with the join response and keeps it fixed for the whole game.
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
     maxRounds: 3,
-    maxPlayers: 5,
+    maxPlayers: 4,
     buzzerSeconds: 5,
     countdownSeconds: 3,
     performanceSeconds: 60,

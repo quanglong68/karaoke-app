@@ -10,6 +10,9 @@ import LobbyModal, { type PlayMode } from "../components/lobby/LobbyModal";
 import { useToast } from "../hooks/useToast";
 import { storage } from "../utils/storage";
 import { preloadVideo } from "../utils/videoPreload";
+import ServerSleepBanner from "../components/ui/ServerSleepBanner";
+import SoloChallengeModal from "../components/solo/SoloChallengeModal";
+import SupporterTipBox from "../components/support/SupporterTipBox";
 
 export default function LobbyPage() {
     const [roomName, setRoomName] = useState(() => storage.getRoomName());
@@ -23,6 +26,11 @@ export default function LobbyPage() {
     const [submitting, setSubmitting] = useState(false);
     const [refreshTick, setRefreshTick] = useState(0);
     const [refreshing, setRefreshing] = useState(false);
+    const [soloOpen, setSoloOpen] = useState(false);
+    const [passCode, setPassCode] = useState(() => storage.getPassCode());
+    const [passType, setPassType] = useState(() => storage.getPassType());
+    const [customMaxRounds, setCustomMaxRounds] = useState(5);
+    const [customBuzzerSeconds, setCustomBuzzerSeconds] = useState(5);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -72,7 +80,14 @@ export default function LobbyPage() {
         storage.setUserName(userName.trim());
         setSubmitting(true);
         try {
-            const data = await roomService.createRoom(roomName.trim(), userName.trim());
+            const activePass = passCode || storage.getPassCode() || undefined;
+            const activeType = passType || storage.getPassType();
+            const isPartyPass = Boolean(activePass && activeType === "PARTY_PASS");
+            const data = await roomService.createRoom(roomName.trim(), userName.trim(), {
+                passCode: activePass,
+                customMaxRounds: isPartyPass ? customMaxRounds : undefined,
+                customBuzzerSeconds: isPartyPass ? customBuzzerSeconds : undefined,
+            });
             storage.setUserId(data.user.userId);
             storage.setRoomName(data.room.roomName);
             storage.setRoomId(data.room.roomId);
@@ -99,7 +114,8 @@ export default function LobbyPage() {
         storage.setUserName(userName.trim());
         setSubmitting(true);
         try {
-            const data = await roomService.joinRoom(targetRoomId, userName.trim());
+            const activePass = passCode || storage.getPassCode() || undefined;
+            const data = await roomService.joinRoom(targetRoomId, userName.trim(), activePass);
             storage.setUserId(data.user.userId);
             storage.setRoomName(data.room.roomName);
             storage.setRoomId(data.room.roomId);
@@ -156,6 +172,7 @@ export default function LobbyPage() {
     return (
         <main className="lobby-page">
             <div className="lobby-stack">
+                <ServerSleepBanner />
                 <button
                     type="button"
                     className="pbtn pbtn--sm lobby-admin-btn"
@@ -257,6 +274,39 @@ export default function LobbyPage() {
                                 </button>
                             </div>
 
+                            {passCode && passType === "PARTY_PASS" && (
+                                <div className="kb-party-rules" aria-label="Tùy chỉnh luật Vé Chủ Phòng VIP">
+                                    <div className="kb-party-rules__field">
+                                        <label className="p-tiny" htmlFor="vip-max-rounds">
+                                            Số vòng hát (VIP 3–10)
+                                        </label>
+                                        <input
+                                            id="vip-max-rounds"
+                                            className="p-input"
+                                            type="number"
+                                            min={3}
+                                            max={10}
+                                            value={customMaxRounds}
+                                            onChange={(e) => setCustomMaxRounds(Number(e.target.value) || 5)}
+                                        />
+                                    </div>
+                                    <div className="kb-party-rules__field">
+                                        <label className="p-tiny" htmlFor="vip-buzzer-sec">
+                                            Giây đập nút (VIP 3–10s)
+                                        </label>
+                                        <input
+                                            id="vip-buzzer-sec"
+                                            className="p-input"
+                                            type="number"
+                                            min={3}
+                                            max={10}
+                                            value={customBuzzerSeconds}
+                                            onChange={(e) => setCustomBuzzerSeconds(Number(e.target.value) || 5)}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="p-divider">hoặc</div>
 
                             <button
@@ -266,6 +316,15 @@ export default function LobbyPage() {
                             >
                                 <PixelIcon name="users" size={18} />
                                 Chơi với mọi người
+                            </button>
+
+                            <button
+                                type="button"
+                                className="pbtn pbtn--primary pbtn--block kb-solo-cta"
+                                onClick={() => setSoloOpen(true)}
+                            >
+                                <PixelIcon name="mic" size={18} />
+                                Thử thách Solo Hôm Nay (3 bài · Đua Top)
                             </button>
 
                             <div className="lobby-scene-note">
@@ -283,7 +342,23 @@ export default function LobbyPage() {
                     </div>
                 </div>
                 </section>
+
+                <SupporterTipBox
+                    playerName={userName}
+                    onPassChanged={(code, type) => {
+                        setPassCode(code);
+                        setPassType(type);
+                    }}
+                />
             </div>
+
+            <SoloChallengeModal
+                open={soloOpen}
+                onClose={() => setSoloOpen(false)}
+                playerName={userName}
+                avatarSeed={avatarSeed}
+                onRequireName={() => setShowNameGate(true)}
+            />
 
             <LobbyModal
                 showNameGate={showNameGate}

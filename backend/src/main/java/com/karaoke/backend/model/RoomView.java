@@ -6,7 +6,18 @@ public record RoomView(
         GameState gameState,
         int playerCount,
         int maxPlayers,
-        String upcomingVideoUrl) {
+        String upcomingVideoUrl,
+        boolean vipRoom) {
+
+    public RoomView(
+            String roomId,
+            String roomName,
+            GameState gameState,
+            int playerCount,
+            int maxPlayers,
+            String upcomingVideoUrl) {
+        this(roomId, roomName, gameState, playerCount, maxPlayers, upcomingVideoUrl, false);
+    }
 
     public static RoomView from(Room room) {
         Song upcoming = room.getUpcomingSong();
@@ -16,7 +27,8 @@ public record RoomView(
                 room.getGameState(),
                 room.getUsers().size(),
                 room.settingsOrDefault().maxPlayers(),
-                upcoming != null ? upcoming.getVideoUrl() : null);
+                upcoming != null ? upcoming.getVideoUrl() : null,
+                room.isVipRoom());
     }
 
     /**
@@ -30,6 +42,7 @@ public record RoomView(
                 room.getGameState(),
                 room.getUsers().size(),
                 room.settingsOrDefault().maxPlayers(),
-                null);
+                null,
+                room.isVipRoom());
     }
 }

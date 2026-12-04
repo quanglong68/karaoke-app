@@ -13,7 +13,12 @@ public class User {
     private String userName;
     private int score = 0;
     @JsonProperty("isHost")
-    private  boolean isHost;
+    private boolean isHost;
     @JsonProperty("isReady")
-    private  boolean isReady;
+    private boolean isReady;
+    private String badge = "NONE"; // NONE | VIP_HOST | SUPPORTER
+
+    public User(String userId, String userName, int score, boolean isHost, boolean isReady) {
+        this(userId, userName, score, isHost, isReady, "NONE");
+    }
 }

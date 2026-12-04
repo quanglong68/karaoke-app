@@ -118,7 +118,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/api/rooms/**", "/ws-karaoke/**", "/error").permitAll()
+                        .requestMatchers("/api/rooms/**", "/api/solo/**", "/api/support/**", "/ws-karaoke/**", "/error").permitAll()
                         .anyRequest().denyAll());
         return http.build();
     }

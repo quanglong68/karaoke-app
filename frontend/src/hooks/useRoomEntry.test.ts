@@ -52,7 +52,7 @@ describe("useRoomEntry", () => {
                 roomName: "Phòng Mới",
                 gameState: "LOBBY",
                 playerCount: 1,
-                maxPlayers: 5,
+                maxPlayers: 4,
                 upcomingVideoUrl: null,
             },
             user: { userId: "u1", userName: "Alice", score: 0, isHost: false, isReady: false },

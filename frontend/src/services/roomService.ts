@@ -1,20 +1,47 @@
 import axios from "axios";
 import type { JoinRoomResponse, RoomSummary } from "../types/room";
 import { API_BASE_URL } from "../constants/api";
+import { attachSleepDetection } from "./serverSleepEvents";
 export { getApiErrorCode, getApiErrorMessage } from "./apiError";
 
-const API = axios.create({
-    baseURL: API_BASE_URL,
-    timeout: 15000,
-});
+const API = attachSleepDetection(
+    axios.create({
+        baseURL: API_BASE_URL,
+        timeout: 15000,
+    })
+);
+
+export interface CreateRoomOptions {
+    passCode?: string | null;
+    customMaxRounds?: number | null;
+    customBuzzerSeconds?: number | null;
+}
 
 export const roomService = {
-    createRoom: async (roomName: string, userName: string): Promise<JoinRoomResponse> => {
-        const response = await API.post("/api/rooms/create", { roomName, userName });
+    createRoom: async (
+        roomName: string,
+        userName: string,
+        options?: CreateRoomOptions
+    ): Promise<JoinRoomResponse> => {
+        const response = await API.post("/api/rooms/create", {
+            roomName,
+            userName,
+            passCode: options?.passCode || undefined,
+            customMaxRounds: options?.customMaxRounds ?? undefined,
+            customBuzzerSeconds: options?.customBuzzerSeconds ?? undefined,
+        });
         return response.data;
     },
-    joinRoom: async (roomId: string, userName: string): Promise<JoinRoomResponse> => {
-        const response = await API.post("/api/rooms/join", { roomId, userName });
+    joinRoom: async (
+        roomId: string,
+        userName: string,
+        passCode?: string | null
+    ): Promise<JoinRoomResponse> => {
+        const response = await API.post("/api/rooms/join", {
+            roomId,
+            userName,
+            passCode: passCode || undefined,
+        });
         return response.data;
     },
     rejoin: async (sessionToken: string): Promise<JoinRoomResponse> => {

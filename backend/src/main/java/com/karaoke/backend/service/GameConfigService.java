@@ -27,6 +27,12 @@ public class GameConfigService {
     public record Limit(double min, double max, double step) {
     }
 
+    public record PartyPassConfig(int priceVnd, int durationHours, int maxPlayers, int tipGoalMonthlyVnd) {
+        public static PartyPassConfig defaults() {
+            return new PartyPassConfig(3000, 32, 8, 300000);
+        }
+    }
+
     private static final Map<String, Limit> LIMITS = buildLimits();
 
     private final GameConfigRepository repository;
@@ -55,6 +61,19 @@ public class GameConfigService {
                     return settings;
                 })
                 .orElse(DEFAULTS);
+    }
+
+    public PartyPassConfig partyPassConfig() {
+        return repository.findById(CONFIG_ID)
+                .map(entity -> new PartyPassConfig(
+                        entity.getPartyPassPriceVnd() >= 2000 ? entity.getPartyPassPriceVnd() : 3000,
+                        entity.getPartyPassDurationHours() >= 1 ? entity.getPartyPassDurationHours() : 32,
+                        (entity.getPartyPassMaxPlayers() >= 5 && entity.getPartyPassMaxPlayers() <= 8)
+                                ? entity.getPartyPassMaxPlayers()
+                                : 8,
+                        entity.getTipGoalMonthlyVnd() >= 50000 ? entity.getTipGoalMonthlyVnd() : 300000
+                ))
+                .orElse(PartyPassConfig.defaults());
     }
 
     @Transactional

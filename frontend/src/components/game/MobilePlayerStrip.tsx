@@ -2,6 +2,7 @@ import { memo } from "react";
 import type { RankedUser } from "./Leaderboard";
 import PixelAvatar from "../ui/PixelAvatar";
 import PixelIcon from "../ui/PixelIcon";
+import SupporterBadgeChip from "../ui/SupporterBadgeChip";
 
 interface MobilePlayerStripProps {
     rankedPlayers: RankedUser[];
@@ -21,6 +22,7 @@ function MobilePlayerStrip({ rankedPlayers, userId }: MobilePlayerStripProps) {
                         {user.userName}
                         {user.userId === userId ? " (Bạn)" : ""}
                     </span>
+                    <SupporterBadgeChip badge={user.badge} />
                     <span className="mobile-player-score">
                         <PixelIcon name="star" size={11} />
                         {user.score}

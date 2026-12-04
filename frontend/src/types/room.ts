@@ -8,6 +8,98 @@ export interface RoomSummary {
   playerCount: number;
   maxPlayers: number;
   upcomingVideoUrl: string | null;
+  vipRoom?: boolean;
+}
+
+export interface SoloSongItem {
+  id: string;
+  songName: string;
+  videoUrl: string;
+  listenDuration: number;
+  lyrics?: string;
+}
+
+export interface SoloLeaderboardEntry {
+  rank: number;
+  playerName: string;
+  avatarSeed: string;
+  totalScore: number;
+  songsCompleted: number;
+}
+
+export interface SoloDailyChallenge {
+  challengeDate: string;
+  songs: SoloSongItem[];
+  allSongs?: SoloSongItem[];
+  countdownSeconds: number;
+  performanceSeconds: number;
+  minPerformanceSeconds: number;
+  successThreshold: number;
+  lyricsWeight: number;
+  leaderboard: SoloLeaderboardEntry[];
+}
+
+export interface SoloEvaluateResponse {
+  songId: string;
+  toneScore: number;
+  lyricsScore: number;
+  finalScore: number;
+  passed: boolean;
+  successThreshold: number;
+  referenceLyrics: string;
+  proofToken: string;
+}
+
+export interface SoloFinishResponse {
+  rank: number;
+  totalPlayersToday: number;
+  totalScore: number;
+  songsCompleted: number;
+  leaderboard: SoloLeaderboardEntry[];
+}
+
+export interface SupportFeedItem {
+  ownerName: string;
+  passType: "PARTY_PASS" | "SUPPORTER_CROWN" | string;
+  amountVnd: number;
+  message: string | null;
+  createdAt: string;
+}
+
+export interface SupportSummary {
+  monthlyRaisedVnd: number;
+  monthlyGoalVnd: number;
+  partyPassPriceVnd: number;
+  partyPassDurationHours: number;
+  partyPassMaxPlayers: number;
+  recentSupporters: SupportFeedItem[];
+  sepayConfigured: boolean;
+  sleepCompensationNote: string;
+}
+
+export interface SupportOrder {
+  orderCode: string;
+  orderType: "PARTY_PASS" | "TIP" | string;
+  amountVnd: number;
+  payerName: string;
+  status: "PENDING" | "PAID" | "EXPIRED" | string;
+  qrUrl: string;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  passCode: string | null;
+  passType: "PARTY_PASS" | "SUPPORTER_CROWN" | string | null;
+  expiresAt: string;
+  passExpiresAt: string | null;
+}
+
+export interface SupporterPassInfo {
+  valid: boolean;
+  passCode: string;
+  passType: "PARTY_PASS" | "SUPPORTER_CROWN" | string;
+  ownerName: string;
+  maxPlayers: number;
+  expiresAt: string | null;
 }
 
 export interface GameSettings {
