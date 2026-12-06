@@ -30,6 +30,12 @@ public class Room {
 
     private Song currentSong;
 
+    private volatile long segmentStartEpochMillis = 0L;
+    private volatile long countdownStartEpochMillis = 0L;
+    private volatile long performanceStartEpochMillis = 0L;
+    private volatile String lastNotification;
+    private volatile String lastNoWinnerMessage;
+
     private Set<String> playedSongIds = ConcurrentHashMap.newKeySet();
     private Map<String, Integer> buzzerCount = new ConcurrentHashMap<>();
     private Map<String, Long> buzzerLastClickAt = new ConcurrentHashMap<>();

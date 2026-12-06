@@ -3,8 +3,12 @@ package com.karaoke.backend.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.karaoke.backend.model.GameSettings;
+import com.karaoke.backend.model.GameState;
+import com.karaoke.backend.model.Room;
+import com.karaoke.backend.model.Song;
 import com.karaoke.backend.persistence.SongRepository;
 import com.karaoke.backend.service.GameConfigService;
+import com.karaoke.backend.service.RoomService;
 import com.karaoke.backend.service.SongCatalog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +47,9 @@ class RoomControllerApiTest {
 
     @Autowired
     private SongRepository songRepository;
+
+    @Autowired
+    private RoomService roomService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -85,6 +92,8 @@ class RoomControllerApiTest {
         }
         assertTrue(listedRoom != null, "Created room must appear in /api/rooms/list");
         assertFalse(listedRoom.hasNonNull("upcomingVideoUrl"), "Lobby listing must hide upcomingVideoUrl");
+        assertFalse(listedRoom.hasNonNull("players"), "Lobby listing must hide players");
+        assertFalse(listedRoom.hasNonNull("activeRound"), "Lobby listing must hide activeRound");
 
         mockMvc.perform(post("/api/rooms/rejoin")
                         .header("X-Session-Token", token))
@@ -135,6 +144,63 @@ class RoomControllerApiTest {
                         .content("{\"roomId\":\"" + roomId + "\",\"userName\":\"Guest2\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ROOM_FULL"));
+    }
+
+    @Test
+    void rejoinRestoresActiveRoundDuringPlaySegmentAndPerformance() throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/rooms/create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomName\":\"Phòng Rejoin\",\"userName\":\"Host\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsString());
+        String roomId = created.get("room").get("roomId").asText();
+        String hostToken = created.get("sessionToken").asText();
+
+        MvcResult joinResult = mockMvc.perform(post("/api/rooms/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":\"" + roomId + "\",\"userName\":\"Listener\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String listenerToken = objectMapper.readTree(joinResult.getResponse().getContentAsString())
+                .get("sessionToken").asText();
+
+        Room room = roomService.requireRoom(roomId);
+        Song song = songCatalog.pickRandom(new java.util.HashSet<>());
+        room.setCurrentSong(song);
+        room.setCurrentVideoId(song.getId());
+        room.setSegmentStartEpochMillis(System.currentTimeMillis() - 4_000L);
+        room.setGameState(GameState.PLAY_SEGMENT);
+
+        mockMvc.perform(post("/api/rooms/rejoin")
+                        .header("X-Session-Token", listenerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.room.gameState").value("PLAY_SEGMENT"))
+                .andExpect(jsonPath("$.room.players", hasSize(2)))
+                .andExpect(jsonPath("$.room.activeRound.musicInfo.videoUrl").value(song.getVideoUrl()))
+                .andExpect(jsonPath("$.room.activeRound.musicInfo.isPlaying").value(true))
+                .andExpect(jsonPath("$.room.activeRound.musicInfo.startSeconds").isNumber())
+                .andExpect(jsonPath("$.room.activeRound.songName").value(song.getSongName()))
+                .andExpect(jsonPath("$.room.activeRound.listenDuration").value(song.getListenDuration()));
+
+        // Transition to PERFORMANCE with Host as singer and verify Listener receives singer + lyrics + remaining seconds
+        room.setCurrentPerformanceUser(room.getUsers().get(0));
+        room.setPerformanceStartEpochMillis(System.currentTimeMillis() - 10_000L);
+        room.setGameState(GameState.PERFORMANCE);
+
+        mockMvc.perform(post("/api/rooms/rejoin")
+                        .header("X-Session-Token", listenerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.room.gameState").value("PERFORMANCE"))
+                .andExpect(jsonPath("$.room.activeRound.currentSongLyrics").value(song.getOriginalLyrics()))
+                .andExpect(jsonPath("$.room.activeRound.currentPerformanceUser.userName").value("Host"))
+                .andExpect(jsonPath("$.room.activeRound.remainingPerformanceSeconds").isNumber())
+                .andExpect(jsonPath("$.room.activeRound.musicInfo.isPlaying").value(false));
+
+        // Cleanup
+        mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", listenerToken));
+        mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", hostToken));
     }
 
     @Test

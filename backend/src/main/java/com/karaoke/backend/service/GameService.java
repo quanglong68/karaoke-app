@@ -271,6 +271,7 @@ public class GameService {
         cancelPerformanceTimer(roomId);
         cancelEvaluationTimer(roomId);
         performanceStartMillis.remove(roomId);
+        room.setPerformanceStartEpochMillis(0L);
 
         double lyricsScore = calculateLyricsScore(userLyrics, currentSong.getOriginalLyrics());
         double toneScore = calculateToneScore(userPitchContour, currentSong.getOriginalPitchContour());
@@ -291,6 +292,12 @@ public class GameService {
         if (isSuccess) {
             performanceUser.setScore(performanceUser.getScore() + 1);
         }
+
+        String scoreNotice = isSuccess
+                ? "Chúc mừng " + performanceUser.getUserName() + " đã được cộng 1 điểm!"
+                : "Rất tiếc " + performanceUser.getUserName() + " chưa được cộng điểm.";
+        room.setLastNotification(scoreNotice);
+        room.setLastNoWinnerMessage(null);
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("user", performanceUser);
@@ -430,6 +437,8 @@ public class GameService {
             }
             room.setCurrentPerformanceUser(null);
             room.setCurrentVideoId(null);
+            room.setPerformanceStartEpochMillis(0L);
+            room.setLastNoWinnerMessage("Người hát đã rời phòng");
             // Leave the performance state inside the same lock so concurrent leave/kick
             // paths cannot both schedule a round transition.
             room.setGameState(GameState.COUNTDOWN);
@@ -515,16 +524,26 @@ public class GameService {
         room.setCurrentSong(song);
         room.setUpcomingSong(nextSong);
         room.setCurrentVideoId(song.getId());
+        room.setSegmentStartEpochMillis(System.currentTimeMillis());
+        room.setCountdownStartEpochMillis(0L);
+        room.setPerformanceStartEpochMillis(0L);
+        room.setLastNotification(null);
+        room.setLastNoWinnerMessage(null);
         room.setGameState(GameState.PLAY_SEGMENT);
         return new Song[] { song, nextSong };
     }
 
     private void launchPreparedRound(String roomId, Song song, Song nextSong) {
+        long startEpoch = System.currentTimeMillis();
+        Room room = roomService.getRoom(roomId);
+        if (room != null) {
+            room.setSegmentStartEpochMillis(startEpoch);
+        }
         broadcastState(roomId, GameState.PLAY_SEGMENT,
                 new MusicInfo(
                         song.getVideoUrl(),
                         0,
-                        System.currentTimeMillis(),
+                        startEpoch,
                         true,
                         nextSong != null ? nextSong.getVideoUrl() : null,
                         song.getId(),
@@ -544,6 +563,7 @@ public class GameService {
             }
             room.getBuzzerCount().clear();
             room.getBuzzerLastClickAt().clear();
+            room.setLastNoWinnerMessage(null);
             room.setGameState(GameState.BATTLE);
         }
         broadcastState(roomId, GameState.BATTLE, "");
@@ -567,6 +587,7 @@ public class GameService {
             room.getBuzzerLastClickAt().clear();
             if (buzzerCount.isEmpty()) {
                 room.setCurrentPerformanceUser(null);
+                room.setLastNoWinnerMessage("Không ai giành mic");
                 winner = null;
             } else {
                 int maxScore = buzzerCount.values().stream().max(Integer::compareTo).orElse(0);
@@ -579,8 +600,10 @@ public class GameService {
                 winner = room.getUserById(winnerId);
                 if (winner == null) {
                     room.setCurrentPerformanceUser(null);
+                    room.setLastNoWinnerMessage("Không ai giành mic");
                 } else {
                     room.setCurrentPerformanceUser(winner);
+                    room.setLastNoWinnerMessage(null);
                     room.setGameState(GameState.WINNER_SHOW);
                 }
             }
@@ -620,6 +643,8 @@ public class GameService {
             if (state != GameState.WINNER_SHOW && state != GameState.BATTLE && state != GameState.COUNTDOWN) {
                 return;
             }
+            room.setCountdownStartEpochMillis(System.currentTimeMillis());
+            room.setLastNoWinnerMessage(null);
             room.setGameState(GameState.COUNTDOWN);
         }
         broadcastState(roomId, GameState.COUNTDOWN, "");
@@ -647,7 +672,10 @@ public class GameService {
             scheduleNextPhase(roomId);
             return;
         }
-        performanceStartMillis.put(roomId, System.currentTimeMillis());
+        long perfStart = System.currentTimeMillis();
+        performanceStartMillis.put(roomId, perfStart);
+        room.setPerformanceStartEpochMillis(perfStart);
+        room.setCountdownStartEpochMillis(0L);
         broadcastState(roomId, GameState.PERFORMANCE, currentSong.getOriginalLyrics());
         ScheduledFuture<?> timer = scheduler.schedule(() -> {
             performanceTimers.remove(roomId);
@@ -679,9 +707,11 @@ public class GameService {
         if (missingPerformanceContext) {
             cancelPerformanceTimer(roomId);
             performanceStartMillis.remove(roomId);
+            room.setPerformanceStartEpochMillis(0L);
             scheduleNextPhase(roomId);
             return;
         }
+        room.setPerformanceStartEpochMillis(0L);
         broadcastState(roomId, GameState.PERFORMANCE_EVALUATION, "");
 
         cancelEvaluationTimer(roomId);
@@ -719,6 +749,10 @@ public class GameService {
             if (state == GameState.LOBBY || state == GameState.END_GAME) {
                 return;
             }
+            room.setPerformanceStartEpochMillis(0L);
+            room.setCountdownStartEpochMillis(0L);
+            room.setLastNotification(null);
+            room.setLastNoWinnerMessage(null);
             room.setGameState(GameState.END_GAME);
         }
         broadcastState(roomId, GameState.END_GAME, "");
@@ -740,6 +774,11 @@ public class GameService {
             room.setCurrentSong(null);
             room.setCurrentPerformanceUser(null);
             room.setCurrentVideoId(null);
+            room.setSegmentStartEpochMillis(0L);
+            room.setCountdownStartEpochMillis(0L);
+            room.setPerformanceStartEpochMillis(0L);
+            room.setLastNotification(null);
+            room.setLastNoWinnerMessage(null);
             room.getPlayedSongIds().clear();
             room.getBuzzerCount().clear();
             room.getBuzzerLastClickAt().clear();

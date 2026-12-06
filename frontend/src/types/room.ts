@@ -1,5 +1,18 @@
-import type { GameState } from "./game";
+import type { GameState, MusicInfo } from "./game";
 import type { User } from "./user";
+
+export interface ActiveRoundState {
+  musicInfo: MusicInfo | null;
+  songName: string | null;
+  listenDuration: number | null;
+  elapsedSegmentSeconds: number | null;
+  currentSongLyrics: string | null;
+  currentPerformanceUser: User | null;
+  remainingPerformanceSeconds: number | null;
+  remainingCountdownSeconds: number | null;
+  notification: string | null;
+  noWinnerMessage: string | null;
+}
 
 export interface RoomSummary {
   roomId: string;
@@ -9,6 +22,8 @@ export interface RoomSummary {
   maxPlayers: number;
   upcomingVideoUrl: string | null;
   vipRoom?: boolean;
+  players?: User[] | null;
+  activeRound?: ActiveRoundState | null;
 }
 
 export interface SoloSongItem {
@@ -48,6 +63,7 @@ export interface SoloEvaluateResponse {
   successThreshold: number;
   referenceLyrics: string;
   proofToken: string;
+  lyricsUnavailable?: boolean;
 }
 
 export interface SoloFinishResponse {

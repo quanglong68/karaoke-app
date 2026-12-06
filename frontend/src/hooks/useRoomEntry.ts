@@ -18,11 +18,13 @@ interface UseRoomEntryOptions {
     onSessionCleared: () => void;
     onCanConnectChange: (canConnect: boolean) => void;
     showToast: (type: "success" | "error" | "info", text: string) => void;
-    onRedirectHome?: () => void;
+    onRedirectHome?: (pendingRoomId?: string) => void;
 }
 
-const defaultRedirectHome = () => {
-    window.location.href = "/";
+const defaultRedirectHome = (pendingRoomId?: string) => {
+    window.location.href = pendingRoomId
+        ? `/?join=${encodeURIComponent(pendingRoomId)}`
+        : "/";
 };
 
 /**
@@ -41,7 +43,8 @@ export function useRoomEntry({
         if (!roomId) return;
         const storedName = storage.getUserName();
         if (!storedName) {
-            onRedirectHome();
+            storage.setPendingRoomId(roomId);
+            onRedirectHome(roomId);
             return;
         }
         let active = true;
@@ -51,6 +54,7 @@ export function useRoomEntry({
             const code = getApiErrorCode(error);
             const message = (code && JOIN_ERROR_MESSAGES[code])
                 || getApiErrorMessage(error, "Không thể vào phòng. Vui lòng thử lại.");
+            storage.clearPendingRoomId();
             showToast("error", message);
             onSessionCleared();
             redirectTimer = window.setTimeout(() => {
@@ -65,6 +69,7 @@ export function useRoomEntry({
                     const data = await roomService.rejoin(token);
                     if (!active) return;
                     if (data.room.roomId === roomId) {
+                        storage.clearPendingRoomId();
                         onSessionReady(data);
                         return;
                     }
@@ -87,6 +92,7 @@ export function useRoomEntry({
             try {
                 const data = await roomService.joinRoom(roomId, storedName);
                 if (!active) return;
+                storage.clearPendingRoomId();
                 onSessionReady(data);
             } catch (error) {
                 if (!active) return;

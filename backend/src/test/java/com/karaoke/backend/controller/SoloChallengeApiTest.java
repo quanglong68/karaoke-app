@@ -72,6 +72,7 @@ class SoloChallengeApiTest {
                 .andExpect(jsonPath("$.songId").value(firstSongId))
                 .andExpect(jsonPath("$.referenceLyrics").isNotEmpty())
                 .andExpect(jsonPath("$.proofToken").isNotEmpty())
+                .andExpect(jsonPath("$.lyricsUnavailable").isBoolean())
                 .andReturn();
 
         JsonNode evalJson = objectMapper.readTree(evalResult.getResponse().getContentAsString());
@@ -104,5 +105,20 @@ class SoloChallengeApiTest {
                                 + firstSongId + "\",\"score\":100.0,\"proofToken\":\"forged-token\"}]}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_SOLO_SCORE_PROOF"));
+    }
+
+    @Test
+    void evaluateMarksLyricsUnavailableWhenTranscriptIsEmpty() throws Exception {
+        MvcResult dailyResult = mockMvc.perform(get("/api/solo/daily"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String firstSongId = objectMapper.readTree(dailyResult.getResponse().getContentAsString())
+                .get("songs").get(0).get("id").asText();
+
+        mockMvc.perform(post("/api/solo/evaluate/" + firstSongId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userLyrics\":\"\",\"pitchContour\":[220.0,240.0,260.0]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lyricsUnavailable").value(true));
     }
 }

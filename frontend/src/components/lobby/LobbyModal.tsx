@@ -8,6 +8,7 @@ export type PlayMode = "menu" | "friends" | "public" | null;
 interface LobbyModalProps {
     showNameGate: boolean;
     hasStoredName: boolean;
+    pendingJoinRoomId?: string;
     pendingName: string;
     onPendingNameChange: (value: string) => void;
     onSaveName: () => void;
@@ -26,6 +27,7 @@ interface LobbyModalProps {
 export default function LobbyModal({
     showNameGate,
     hasStoredName,
+    pendingJoinRoomId,
     pendingName,
     onPendingNameChange,
     onSaveName,
@@ -75,7 +77,9 @@ export default function LobbyModal({
                 )}
             >
                 <p className="p-muted">
-                    Tên này sẽ hiện trên bảng xếp hạng và trong khung chat. Tối đa 24 ký tự.
+                    {pendingJoinRoomId
+                        ? `Nhập tên hiển thị để vào ngay phòng #${pendingJoinRoomId}. Tối đa 24 ký tự.`
+                        : "Tên này sẽ hiện trên bảng xếp hạng và trong khung chat. Tối đa 24 ký tự."}
                 </p>
                 <div className="p-field">
                     <label className="p-label" htmlFor="lobby-display-name">
@@ -88,6 +92,11 @@ export default function LobbyModal({
                         value={pendingName}
                         maxLength={24}
                         onChange={(e) => onPendingNameChange(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                                onSaveName();
+                            }
+                        }}
                         placeholder="Ví dụ: Linh, Nam..."
                         autoFocus
                     />

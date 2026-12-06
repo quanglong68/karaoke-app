@@ -10,6 +10,7 @@ const REMOTE_VOLUME_DEFAULT = 150;
 const SUPPORTER_PASS_CODE_KEY = "karaokePassCode";
 const SUPPORTER_PASS_TYPE_KEY = "karaokePassType";
 const SUPPORTER_PASS_EXPIRES_KEY = "karaokePassExpiresAt";
+const PENDING_ROOM_ID_KEY = "karaokePendingRoomId";
 
 // Private mode / storage quota can make localStorage throw; the app must keep
 // working with in-memory defaults instead of crashing during render.
@@ -32,6 +33,30 @@ const write = (key: string, value: string): void => {
 const remove = (key: string): void => {
     try {
         localStorage.removeItem(key);
+    } catch {
+        // Best effort only.
+    }
+};
+
+const readSession = (key: string): string | null => {
+    try {
+        return sessionStorage.getItem(key);
+    } catch {
+        return null;
+    }
+};
+
+const writeSession = (key: string, value: string): void => {
+    try {
+        sessionStorage.setItem(key, value);
+    } catch {
+        // Best effort only.
+    }
+};
+
+const removeSession = (key: string): void => {
+    try {
+        sessionStorage.removeItem(key);
     } catch {
         // Best effort only.
     }
@@ -126,5 +151,19 @@ export const storage = {
         remove(SUPPORTER_PASS_CODE_KEY);
         remove(SUPPORTER_PASS_TYPE_KEY);
         remove(SUPPORTER_PASS_EXPIRES_KEY);
+    },
+    getPendingRoomId(): string {
+        return readSession(PENDING_ROOM_ID_KEY) || "";
+    },
+    setPendingRoomId(value: string): void {
+        const trimmed = value.trim();
+        if (trimmed) {
+            writeSession(PENDING_ROOM_ID_KEY, trimmed);
+        } else {
+            removeSession(PENDING_ROOM_ID_KEY);
+        }
+    },
+    clearPendingRoomId(): void {
+        removeSession(PENDING_ROOM_ID_KEY);
     },
 };

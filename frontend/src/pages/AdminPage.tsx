@@ -83,25 +83,29 @@ const AdminPage: React.FC = () => {
     return (
         <main className="admin-page">
             <div className="admin-card admin-card--wide">
-                <div className="p-window-bar">
-                    <span className="p-window-dots" aria-hidden="true">
-                        <i />
-                        <i />
-                        <i />
-                    </span>
-                    <span className="p-window-title pixel-label">{meta.windowTitle}</span>
-                    <button type="button" className="pbtn pbtn--sm" onClick={() => navigate("/")}>
-                        <PixelIcon name="arrowLeft" size={15} />
-                        Về sảnh
-                    </button>
-                    <button type="button" className="pbtn pbtn--sm" onClick={() => setShowPasswordModal(true)}>
-                        <PixelIcon name="gear" size={15} />
-                        Đổi mật khẩu
-                    </button>
-                    <button type="button" className="pbtn pbtn--sm" onClick={handleLogout}>
-                        <PixelIcon name="door" size={15} />
-                        Đăng xuất
-                    </button>
+                <div className="p-window-bar admin-window-bar">
+                    <div className="admin-window-bar__meta">
+                        <span className="p-window-dots" aria-hidden="true">
+                            <i />
+                            <i />
+                            <i />
+                        </span>
+                        <span className="p-window-title pixel-label">{meta.windowTitle}</span>
+                    </div>
+                    <div className="admin-window-bar__actions">
+                        <button type="button" className="pbtn pbtn--sm" onClick={() => navigate("/")}>
+                            <PixelIcon name="arrowLeft" size={15} />
+                            Về sảnh
+                        </button>
+                        <button type="button" className="pbtn pbtn--sm" onClick={() => setShowPasswordModal(true)}>
+                            <PixelIcon name="gear" size={15} />
+                            Đổi mật khẩu
+                        </button>
+                        <button type="button" className="pbtn pbtn--sm" onClick={handleLogout}>
+                            <PixelIcon name="door" size={15} />
+                            Đăng xuất
+                        </button>
+                    </div>
                 </div>
 
                 <div className="admin-body">

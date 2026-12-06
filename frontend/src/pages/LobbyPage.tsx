@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { getApiErrorCode, getApiErrorMessage, roomService } from "../services/roomService";
 import type { RoomSummary } from "../types/room";
 import Toast from "../components/ui/Toast";
@@ -30,7 +30,33 @@ export default function LobbyPage() {
     const [passType, setPassType] = useState(() => storage.getPassType());
     const [customMaxRounds, setCustomMaxRounds] = useState(5);
     const [customBuzzerSeconds, setCustomBuzzerSeconds] = useState(5);
+    const [searchParams] = useSearchParams();
+    const joinQuery = searchParams.get("join")?.trim() || "";
+    const [pendingJoinRoomId, setPendingJoinRoomId] = useState<string>(() => {
+        const resolved = joinQuery || storage.getPendingRoomId().trim();
+        if (resolved) {
+            storage.setPendingRoomId(resolved);
+        }
+        return resolved;
+    });
+    const navigatingToInviteRef = useRef(false);
     const navigate = useNavigate();
+
+    useEffect(() => {
+        if (!joinQuery || navigatingToInviteRef.current) return;
+        storage.setPendingRoomId(joinQuery);
+        setPendingJoinRoomId(joinQuery);
+    }, [joinQuery]);
+
+    useEffect(() => {
+        if (!pendingJoinRoomId || navigatingToInviteRef.current) return;
+        const existingName = storage.getUserName().trim();
+        if (existingName && !showNameGate) {
+            navigatingToInviteRef.current = true;
+            storage.clearPendingRoomId();
+            navigate(`/room/${encodeURIComponent(pendingJoinRoomId)}`, { replace: true });
+        }
+    }, [navigate, pendingJoinRoomId, showNameGate]);
 
     useEffect(() => {
         if (playMode !== "public") return;
@@ -162,6 +188,16 @@ export default function LobbyPage() {
         setUserName(trimmed);
         setPendingName(trimmed);
         setShowNameGate(false);
+
+        const targetRoom = pendingJoinRoomId
+            || joinQuery
+            || storage.getPendingRoomId().trim();
+        if (targetRoom) {
+            navigatingToInviteRef.current = true;
+            storage.clearPendingRoomId();
+            navigate(`/room/${encodeURIComponent(targetRoom)}`, { replace: true });
+            return;
+        }
         showToast("success", "Đã lưu tên hiển thị.");
     };
 
@@ -361,6 +397,7 @@ export default function LobbyPage() {
             <LobbyModal
                 showNameGate={showNameGate}
                 hasStoredName={Boolean(storedName)}
+                pendingJoinRoomId={pendingJoinRoomId}
                 pendingName={pendingName}
                 onPendingNameChange={setPendingName}
                 onSaveName={handleSaveName}

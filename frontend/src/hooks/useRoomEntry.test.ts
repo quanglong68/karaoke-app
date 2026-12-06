@@ -40,6 +40,7 @@ describe("useRoomEntry", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
+        sessionStorage.clear();
     });
 
     it("falls back to fresh join when a stale token's previous room returns ROOM_NOT_FOUND", async () => {
@@ -82,5 +83,28 @@ describe("useRoomEntry", () => {
         expect(onSessionCleared).toHaveBeenCalledTimes(1);
         expect(roomService.joinRoom).toHaveBeenCalledWith("room-new", "Alice");
         expect(showToast).not.toHaveBeenCalled();
+    });
+
+    it("preserves roomId when redirecting first-time visitors without a stored name", () => {
+        const onSessionReady = vi.fn();
+        const onSessionCleared = vi.fn();
+        const onCanConnectChange = vi.fn();
+        const showToast = vi.fn();
+        const onRedirectHome = vi.fn();
+
+        renderHook(() =>
+            useRoomEntry({
+                roomId: "invite-77",
+                onSessionReady,
+                onSessionCleared,
+                onCanConnectChange,
+                showToast,
+                onRedirectHome,
+            }),
+        );
+
+        expect(storage.getPendingRoomId()).toBe("invite-77");
+        expect(onRedirectHome).toHaveBeenCalledWith("invite-77");
+        expect(roomService.joinRoom).not.toHaveBeenCalled();
     });
 });

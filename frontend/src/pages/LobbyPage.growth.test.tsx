@@ -27,6 +27,7 @@ describe("LobbyPage Solo Challenge & Hũ Mì Tôm", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
+        sessionStorage.clear();
         localStorage.setItem("userName", "Ca sĩ Test");
         Object.defineProperty(window, "matchMedia", {
             writable: true,
@@ -111,12 +112,12 @@ describe("LobbyPage Solo Challenge & Hũ Mì Tôm", () => {
         fireEvent.click(soloButton);
 
         await waitFor(() => {
-            expect(screen.getByText("Cắt Đôi Nỗi Sầu")).toBeInTheDocument();
             expect(screen.getByText(/Sơn Tùng Fake/i)).toBeInTheDocument();
         });
 
         // Switch to Tự chọn bài tab and search/verify system catalog
         fireEvent.click(screen.getByRole("tab", { name: /Tự chọn bài/i }));
+        expect(screen.getByText("Cắt Đôi Nỗi Sầu")).toBeInTheDocument();
         expect(screen.getByText("Nơi Này Có Anh")).toBeInTheDocument();
 
         // Enter full-screen Solo Room
@@ -142,5 +143,40 @@ describe("LobbyPage Solo Challenge & Hũ Mì Tôm", () => {
             expect(screen.getByText(/Chưa lấy được số hũ mì tôm/i)).toBeInTheDocument();
         });
         expect(screen.getByRole("button", { name: /Tải lại/i })).toBeInTheDocument();
+    });
+
+    it("giữ roomId từ link mời /?join=... qua Name Gate và tự chuyển thẳng vào phòng sau khi lưu tên", async () => {
+        localStorage.clear();
+        sessionStorage.clear();
+        vi.mocked(supportService.getSummary).mockResolvedValue({
+            monthlyRaisedVnd: 39000,
+            monthlyGoalVnd: 300000,
+            partyPassPriceVnd: 3000,
+            partyPassDurationHours: 32,
+            partyPassMaxPlayers: 8,
+            recentSupporters: [],
+            sepayConfigured: true,
+            sleepCompensationNote: "+8h bù giờ ngủ đêm",
+        });
+
+        render(
+            <MemoryRouter initialEntries={["/?join=abc12345"]}>
+                <Routes>
+                    <Route path="/" element={<LobbyPage />} />
+                    <Route path="/room/:roomId" element={<div data-testid="room-destination">Joined Room abc12345</div>} />
+                </Routes>
+            </MemoryRouter>
+        );
+
+        expect(screen.getByText(/#abc12345/i)).toBeInTheDocument();
+        const input = screen.getByRole("textbox", { name: /Tên hiển thị/i });
+        fireEvent.change(input, { target: { value: "Khách Mới" } });
+        fireEvent.click(screen.getByRole("button", { name: /Lưu tên/i }));
+
+        await waitFor(() => {
+            expect(screen.getByTestId("room-destination")).toBeInTheDocument();
+        });
+        expect(localStorage.getItem("userName")).toBe("Khách Mới");
+        expect(sessionStorage.getItem("karaokePendingRoomId")).toBeNull();
     });
 });

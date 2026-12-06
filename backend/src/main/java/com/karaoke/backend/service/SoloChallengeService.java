@@ -82,7 +82,8 @@ public class SoloChallengeService {
             boolean passed,
             int successThreshold,
             String referenceLyrics,
-            String proofToken) {
+            String proofToken,
+            boolean lyricsUnavailable) {
     }
 
     public record SoloSongScoreItem(String songId, double score, String proofToken) {
@@ -198,7 +199,8 @@ public class SoloChallengeService {
                 passed,
                 settings.successScore(),
                 refLyrics,
-                proofToken
+                proofToken,
+                lyricsUnavailable
         );
     }
 

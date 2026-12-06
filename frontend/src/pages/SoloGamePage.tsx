@@ -505,7 +505,10 @@ export default function SoloGamePage() {
                                     Cao độ DTW: {activeSongResult.toneScore}
                                 </span>
                                 <span className="p-chip p-chip--sage">
-                                    Thuộc lời: {activeSongResult.lyricsScore}
+                                    Thuộc lời:{" "}
+                                    {activeSongResult.lyricsUnavailable
+                                        ? "Bỏ qua (100% cao độ)"
+                                        : activeSongResult.lyricsScore}
                                 </span>
                             </div>
                             {activeSongResult.referenceLyrics && (
@@ -634,6 +637,7 @@ export default function SoloGamePage() {
                         onMobileTabChange={setMobileTab}
                         unreadChat={0}
                         rightTabLabel="Bài hát"
+                        rightTabIcon="music"
                     />
                 }
             />

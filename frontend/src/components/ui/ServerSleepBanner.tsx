@@ -36,13 +36,21 @@ export default function ServerSleepBanner() {
         const base = (API_BASE_URL || window.location.origin).replace(/\/+$/, "");
         if (!base.startsWith("http")) return;
         setChecking(true);
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), HEALTH_PROBE_TIMEOUT_MS);
         try {
             const response = await fetch(`${base}/api/rooms/ice-servers`, {
                 method: "GET",
                 cache: "no-store",
-                signal: AbortSignal.timeout(HEALTH_PROBE_TIMEOUT_MS),
+                signal: controller.signal,
             });
             const sleeping = response.status === 502 || response.status === 503 || response.status === 504;
+            if (typeof response.text === "function") {
+                await response.text().catch(() => undefined);
+            } else {
+                await response.body?.cancel?.().catch(() => undefined);
+            }
+            window.clearTimeout(timeoutId);
             setDetectedSleep(sleeping);
             notifyServerSleep(sleeping);
             if (!sleeping) {
@@ -53,6 +61,7 @@ export default function ServerSleepBanner() {
             setDetectedSleep(true);
             notifyServerSleep(true);
         } finally {
+            window.clearTimeout(timeoutId);
             setChecking(false);
         }
     }, []);

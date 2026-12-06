@@ -160,7 +160,7 @@ public class SupportPaymentService {
                 cfg.maxPlayers(),
                 recent,
                 sepayProperties.isConfigured(),
-                "Server nghỉ đêm 23h–7h cho đỡ tốn điện nên Vé Chủ Phòng tự động cộng bù sẵn +8h thành "
+                "Server nghỉ đêm 01:00 – 07:00 cho đỡ tốn điện nên Vé Chủ Phòng tự động cộng bù sẵn +8h thành "
                         + cfg.durationHours() + " tiếng!"
         );
     }

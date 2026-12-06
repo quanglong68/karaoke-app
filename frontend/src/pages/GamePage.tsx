@@ -70,7 +70,9 @@ export default function GamePage() {
     const [myScore, setMyScore] = useState(0);
     const [playerList, setPlayerList] = useState<User[]>([]);
 
-    const currentSongLyricsRef = useRef("");
+    const [currentSongLyrics, setCurrentSongLyrics] = useState("");
+    const pendingPerfCountdownRef = useRef<number | null>(null);
+    const pendingCountdownNumRef = useRef<number | null>(null);
     const removedRef = useRef(false);
 
     const sendRoomMessage = useCallback((type: MessageType, content: SocketMessage["content"]) => {
@@ -89,7 +91,9 @@ export default function GamePage() {
 
     useEffect(() => {
         if (gameState === "PERFORMANCE") {
-            setPerfCountdown(gameSettings.performanceSeconds);
+            const initial = pendingPerfCountdownRef.current ?? gameSettings.performanceSeconds;
+            pendingPerfCountdownRef.current = null;
+            setPerfCountdown(initial);
             const timer = setInterval(() => {
                 setPerfCountdown((prev) => (prev > 0 ? prev - 1 : 0));
             }, 1000);
@@ -141,7 +145,9 @@ export default function GamePage() {
 
     useEffect(() => {
         if (gameState === "COUNTDOWN") {
-            setCountdownNum(gameSettings.countdownSeconds);
+            const initial = pendingCountdownNumRef.current ?? gameSettings.countdownSeconds;
+            pendingCountdownNumRef.current = null;
+            setCountdownNum(initial);
             const timer = setInterval(() => {
                 setCountdownNum((prev) => (prev > 0 ? prev - 1 : 0));
             }, 1000);
@@ -169,13 +175,17 @@ export default function GamePage() {
         setSessionToken("");
     }, []);
 
-    const navigateHome = useCallback(() => {
-        navigate("/", { replace: true });
+    const navigateHome = useCallback((pendingRoomId?: string) => {
+        const target = pendingRoomId
+            ? `/?join=${encodeURIComponent(pendingRoomId)}`
+            : "/";
+        navigate(target, { replace: true });
     }, [navigate]);
 
     const applySession = useCallback((data: JoinRoomResponse) => {
         if (removedRef.current) return;
-        setGameSettings(data.settings ?? DEFAULT_GAME_SETTINGS);
+        const settings = data.settings ?? DEFAULT_GAME_SETTINGS;
+        setGameSettings(settings);
         storage.setUserId(data.user.userId);
         storage.setRoomName(data.room.roomName);
         storage.setRoomId(data.room.roomId);
@@ -186,6 +196,38 @@ export default function GamePage() {
         setUserId(data.user.userId);
         setSessionToken(data.sessionToken);
         setUserName(data.user.userName);
+
+        if (Array.isArray(data.room.players) && data.room.players.length > 0) {
+            setPlayerList(data.room.players);
+        }
+
+        const round = data.room.activeRound;
+        if (round) {
+            if (round.musicInfo) {
+                setMusicInfo(round.musicInfo);
+                if (round.musicInfo.nextVideoUrl) {
+                    preloadVideo(round.musicInfo.nextVideoUrl);
+                }
+            }
+            setWinnerUser(round.currentPerformanceUser ?? null);
+            setCurrentSongLyrics(round.currentSongLyrics ?? "");
+            setNotification(round.notification ?? null);
+            setNoWinnerMessage(round.noWinnerMessage ?? null);
+            if (typeof round.remainingPerformanceSeconds === "number") {
+                pendingPerfCountdownRef.current = round.remainingPerformanceSeconds;
+                setPerfCountdown(round.remainingPerformanceSeconds);
+            }
+            if (typeof round.remainingCountdownSeconds === "number") {
+                pendingCountdownNumRef.current = round.remainingCountdownSeconds;
+                setCountdownNum(round.remainingCountdownSeconds);
+            }
+        } else {
+            setWinnerUser(null);
+            setCurrentSongLyrics("");
+            setNotification(null);
+            setNoWinnerMessage(null);
+        }
+
         if (data.room.upcomingVideoUrl) {
             preloadVideo(data.room.upcomingVideoUrl);
         }
@@ -251,8 +293,10 @@ export default function GamePage() {
         }
         setMyScore(0);
         setWinnerUser(null);
+        setCurrentSongLyrics("");
         setNoWinnerMessage(null);
         setClickCount(0);
+        setMusicInfo(prev => (prev.isPlaying ? { ...prev, isPlaying: false } : prev));
         setGameState("LOBBY");
     }, [showToast]);
 
@@ -282,6 +326,9 @@ export default function GamePage() {
             case "PLAY_SEGMENT":
                 if (typeof message.content === "string") return;
                 setMusicInfo(message.content as MusicInfo);
+                setWinnerUser(null);
+                setCurrentSongLyrics("");
+                setNotification(null);
                 setGameState("PLAY_SEGMENT");
                 setClickCount(0);
                 setNoWinnerMessage(null);
@@ -311,7 +358,7 @@ export default function GamePage() {
                 setGameState("COUNTDOWN");
                 break;
             case "PERFORMANCE":
-                currentSongLyricsRef.current = message.content as string;
+                setCurrentSongLyrics((message.content as string) || "");
                 setGameState("PERFORMANCE");
                 break;
             case "PERFORMANCE_EVALUATION":
@@ -385,6 +432,11 @@ export default function GamePage() {
     }, [roomId, userId, sessionToken, canConnect]);
 
     const handleLeaveRoom = useCallback(async () => {
+        removedRef.current = true;
+        websocketService.disconnect();
+        cleanupVoice();
+        stopCapture();
+        pausePreloadVideo();
         try {
             if (sessionToken) {
                 await roomService.leaveRoom(sessionToken);
@@ -393,10 +445,11 @@ export default function GamePage() {
             console.error("Failed to leave room", error);
         } finally {
             storage.setRoomId("");
+            storage.clearPendingRoomId();
             clearStoredSession();
             navigateHome();
         }
-    }, [clearStoredSession, navigateHome, sessionToken]);
+    }, [cleanupVoice, clearStoredSession, navigateHome, sessionToken, stopCapture]);
 
     const handleOpenRename = useCallback(() => {
         setRenameValue(userName);
@@ -533,7 +586,7 @@ export default function GamePage() {
                             performanceSeconds={gameSettings.performanceSeconds}
                             minPerformanceSeconds={gameSettings.minPerformanceSeconds}
                             maxPlayers={gameSettings.maxPlayers}
-                            lyrics={currentSongLyricsRef.current}
+                            lyrics={currentSongLyrics}
                             isSinger={winnerUser?.userId === userId}
                             onFinishPerformance={handleFinishPerformance}
                             musicInfo={musicInfo}

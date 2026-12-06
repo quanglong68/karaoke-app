@@ -116,8 +116,8 @@ export default function GameOverlays({
             )}
 
             {gameState === "END_GAME" && (
-                <div className="stage-overlay">
-                    <div className="overlay-card">
+                <div className="stage-overlay stage-overlay--endgame">
+                    <div className="overlay-card overlay-card--endgame">
                         <span className="overlay-kicker">Tổng kết game</span>
                         <h2 className="overlay-title">Bảng vinh danh</h2>
                         {topRanks.length > 0 ? (

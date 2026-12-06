@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import MainLayout from "./MainLayout";
-import PixelIcon from "../ui/PixelIcon";
+import PixelIcon, { type PixelIconName } from "../ui/PixelIcon";
 
 export type MobileGameTab = "stage" | "board" | "chat";
 
@@ -14,6 +14,7 @@ interface GameMainProps {
     onMobileTabChange: (tab: MobileGameTab) => void;
     unreadChat: number;
     rightTabLabel?: string;
+    rightTabIcon?: PixelIconName;
 }
 
 export default function GameMain({
@@ -26,7 +27,9 @@ export default function GameMain({
     onMobileTabChange,
     unreadChat,
     rightTabLabel = "Chat",
+    rightTabIcon,
 }: GameMainProps) {
+    const resolvedRightTabIcon: PixelIconName = rightTabIcon ?? (rightTabLabel === "Chat" ? "chat" : "music");
     return (
         <main className={`game-main-wrap mobile-tab-${mobileTab}`}>
             <MainLayout
@@ -66,7 +69,7 @@ export default function GameMain({
                     aria-current={mobileTab === "chat" ? "page" : undefined}
                 >
                     <span className="mobile-game-tab-icon">
-                        <PixelIcon name="chat" size={18} />
+                        <PixelIcon name={resolvedRightTabIcon} size={18} />
                         {unreadChat > 0 && (
                             <span className="mobile-game-badge" aria-label={`${unreadChat} tin nhắn mới`}>
                                 {unreadChat > 9 ? "9+" : unreadChat}

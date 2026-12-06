@@ -378,6 +378,21 @@ def _try_piped_fallback(video_id: str, out_dir: str, ffmpeg_exe: str) -> dict | 
     return None
 
 
+def _is_subtitle_error(err: Exception) -> bool:
+    msg = str(err).lower()
+    return any(
+        token in msg
+        for token in (
+            "subtitle",
+            "subtitles",
+            "timedtext",
+            "caption",
+            "write_subtitles",
+            "writesubtitles",
+        )
+    )
+
+
 def cmd_youtube(args: argparse.Namespace) -> None:
     import yt_dlp
 
@@ -406,6 +421,7 @@ def cmd_youtube(args: argparse.Namespace) -> None:
         "merge_output_format": "mp4",
         "outtmpl": outtmpl,
         "noplaylist": True,
+        "ignoreerrors": False,
         "quiet": True,
         "no_warnings": True,
         "ffmpeg_location": ffmpeg_exe,
@@ -518,12 +534,40 @@ def cmd_youtube(args: argparse.Namespace) -> None:
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(args.url, download=True)
-                break
+                if info is not None:
+                    break
         except Exception as err:
             if "VIDEO_DURATION_OUT_OF_RANGE" in str(err):
                 raise
             last_err = err
             print(f"[yt-dlp:{profile_name}] failed: {err}", file=sys.stderr, flush=True)
+            if _is_subtitle_error(err):
+                print(
+                    f"[yt-dlp:{profile_name}] subtitle error detected; retrying same profile without subtitles",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                _clean_partial_youtube_files(args.out_dir)
+                no_sub_opts = {
+                    **base_opts,
+                    **extra,
+                    "writesubtitles": False,
+                    "writeautomaticsub": False,
+                }
+                try:
+                    with yt_dlp.YoutubeDL(no_sub_opts) as ydl:
+                        info = ydl.extract_info(args.url, download=True)
+                        if info is not None:
+                            break
+                except Exception as retry_err:
+                    if "VIDEO_DURATION_OUT_OF_RANGE" in str(retry_err):
+                        raise
+                    last_err = retry_err
+                    print(
+                        f"[yt-dlp:{profile_name}:no-sub] failed: {retry_err}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
             continue
 
     if info is None:

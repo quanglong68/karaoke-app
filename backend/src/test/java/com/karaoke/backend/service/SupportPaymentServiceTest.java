@@ -41,6 +41,8 @@ class SupportPaymentServiceTest {
         var zeroSummary = supportPaymentService.getSummary();
         assertTrue(zeroSummary.monthlyRaisedVnd() >= 36_000L && zeroSummary.monthlyRaisedVnd() < 50_000L,
                 "Social proof baseline must be > 0 and < 50k");
+        assertTrue(zeroSummary.sleepCompensationNote().contains("01:00 – 07:00"),
+                "Sleep compensation note must match frontend 01:00 – 07:00 schedule");
 
         RoomJoinResponse hostJoined = roomService.createRoom("Phòng Đêm", "Long");
         String roomId = hostJoined.getRoom().roomId();

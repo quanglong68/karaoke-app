@@ -280,7 +280,7 @@ export default function VietQrSupportModal({
                     {order && order.status === "EXPIRED" && (
                         <div className="kb-state-box kb-state-box--error">
                             <PixelIcon name="clock" size={24} />
-                            <p>Mã QR này đã hết hạn chờ 15 phút.</p>
+                            <p>Mã QR này đã hết hạn chờ 20 phút.</p>
                             <button
                                 type="button"
                                 className="pbtn pbtn--secondary pbtn--sm"
