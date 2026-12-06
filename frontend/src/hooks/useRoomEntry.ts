@@ -90,7 +90,10 @@ export function useRoomEntry({
                 }
             }
             try {
-                const data = await roomService.joinRoom(roomId, storedName);
+                const passCode = storage.getPassCode();
+                const data = passCode
+                    ? await roomService.joinRoom(roomId, storedName, passCode)
+                    : await roomService.joinRoom(roomId, storedName);
                 if (!active) return;
                 storage.clearPendingRoomId();
                 onSessionReady(data);

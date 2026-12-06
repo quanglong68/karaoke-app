@@ -94,7 +94,7 @@ export default function GameModals({
                         <button
                             type="button"
                             className="pbtn pbtn--primary"
-                            onClick={onReturnHome}
+                            onClick={() => onReturnHome()}
                         >
                             <PixelIcon name="home" size={16} />
                             Về trang chủ

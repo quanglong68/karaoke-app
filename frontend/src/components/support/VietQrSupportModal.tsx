@@ -35,6 +35,22 @@ export default function VietQrSupportModal({
     const [errorMsg, setErrorMsg] = useState("");
     const [order, setOrder] = useState<SupportOrder | null>(null);
     const [copiedCode, setCopiedCode] = useState(false);
+    const [copiedOrderCode, setCopiedOrderCode] = useState(false);
+    const [remainingSec, setRemainingSec] = useState<number | null>(null);
+
+    useEffect(() => {
+        if (!open || !order || order.status !== "PENDING" || !order.expiresAt) {
+            setRemainingSec(null);
+            return;
+        }
+        const updateRemaining = () => {
+            const diffMs = new Date(order.expiresAt).getTime() - Date.now();
+            setRemainingSec(Math.max(0, Math.ceil(diffMs / 1000)));
+        };
+        updateRemaining();
+        const timer = window.setInterval(updateRemaining, 1000);
+        return () => window.clearInterval(timer);
+    }, [open, order]);
 
     useEffect(() => {
         if (!open || !order || order.status !== "PENDING") return;
@@ -234,7 +250,29 @@ export default function VietQrSupportModal({
                                 </p>
                                 <p>
                                     <strong>Nội dung CK:</strong>{" "}
-                                    <code className="kb-code-pill">{order.orderCode}</code>
+                                    <code className="kb-code-pill">{order.orderCode}</code>{" "}
+                                    <button
+                                        type="button"
+                                        className="pbtn pbtn--ghost pbtn--sm"
+                                        onClick={() => {
+                                            void navigator.clipboard?.writeText(order.orderCode).then(() => {
+                                                setCopiedOrderCode(true);
+                                                window.setTimeout(() => setCopiedOrderCode(false), 1800);
+                                            });
+                                        }}
+                                    >
+                                        {copiedOrderCode ? "Đã chép" : "Sao chép"}
+                                    </button>
+                                </p>
+                                <p>
+                                    <strong>Thời hạn QR:</strong> Hiệu lực 20 phút
+                                    {remainingSec !== null && (
+                                        <>
+                                            {" "}
+                                            (còn {String(Math.floor(remainingSec / 60)).padStart(2, "0")}:
+                                            {String(remainingSec % 60).padStart(2, "0")})
+                                        </>
+                                    )}
                                 </p>
                             </div>
                             <p className="p-tiny p-muted" aria-live="polite">

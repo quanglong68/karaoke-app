@@ -176,8 +176,9 @@ export default function GamePage() {
     }, []);
 
     const navigateHome = useCallback((pendingRoomId?: string) => {
-        const target = pendingRoomId
-            ? `/?join=${encodeURIComponent(pendingRoomId)}`
+        const cleanRoomId = typeof pendingRoomId === "string" ? pendingRoomId.trim() : "";
+        const target = cleanRoomId
+            ? `/?join=${encodeURIComponent(cleanRoomId)}`
             : "/";
         navigate(target, { replace: true });
     }, [navigate]);
@@ -640,7 +641,7 @@ export default function GamePage() {
                         onCancelKick={() => setKickTarget(null)}
                         onConfirmKick={confirmKick}
                         removalNotice={removalNotice}
-                        onReturnHome={navigateHome}
+                        onReturnHome={() => navigateHome()}
                     />
                 </>
             }
