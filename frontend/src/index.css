@@ -4942,7 +4942,7 @@ input[type="file"].p-input::file-selector-button {
   border: 2px solid var(--ink);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  transition: transform 140ms ease, box-shadow 140ms ease;
 }
 
 .kb-preset-chip strong {
@@ -4964,8 +4964,10 @@ input[type="file"].p-input::file-selector-button {
   border-color: #6b4200;
 }
 
-.kb-preset-chip--active {
+.kb-preset-chip--active,
+.kb-preset-chip--active.kb-preset-chip--premium {
   background: var(--rose-2);
+  background-image: none;
   color: var(--cream);
   border-color: var(--ink);
   box-shadow: 0 3px 0 var(--ink);
@@ -5027,14 +5029,17 @@ input[type="file"].p-input::file-selector-button {
 
 .kb-poor-btn {
   min-height: 44px;
-  font-weight: 700;
-  color: var(--ink-2);
-  border-style: dashed;
+  font-weight: 800;
+  background: var(--cream);
+  color: var(--ink);
+  border: 2px dashed var(--ink);
+  box-shadow: none;
 }
 
-.kb-poor-btn:hover {
+.kb-poor-btn:hover:not(:disabled) {
+  background: var(--paper-2);
   color: var(--ink);
-  background: rgba(67, 49, 61, 0.08);
+  border-color: var(--ink);
 }
 
 .kb-support-box--endgame {
