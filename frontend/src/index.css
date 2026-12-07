@@ -5843,6 +5843,61 @@ input[type="file"].p-input::file-selector-button {
   .kb-lobby-wallet-card__actions .pbtn {
     flex: 1;
   }
+
+  .kb-gift-banner-stack {
+    top: 8px;
+    left: 8px;
+    gap: 4px;
+    max-width: calc(100% - 86px);
+  }
+
+  .kb-gift-banner {
+    padding: 5px 10px;
+    gap: 6px;
+  }
+
+  .kb-gift-banner__emoji {
+    font-size: 1.25rem;
+  }
+
+  .kb-gift-banner__who {
+    font-size: 0.7rem;
+  }
+
+  .kb-gift-banner__what {
+    font-size: 0.76rem;
+  }
+
+  .kb-gift-spotlight {
+    top: 64%;
+    padding: 12px 18px;
+    max-width: 84%;
+  }
+
+  .kb-gift-spotlight__icon {
+    font-size: 2.2rem;
+  }
+
+  .kb-gift-spotlight__title {
+    font-size: 0.98rem;
+  }
+}
+
+.rank-item .rank-name,
+.mobile-strip-chip .rank-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  white-space: normal;
+  line-height: 1.2;
+}
+
+.rank-item .kb-badge-chip,
+.mobile-strip-chip .kb-badge-chip {
+  margin-left: 0;
+  padding: 1px 5px;
+  font-size: 0.62rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
