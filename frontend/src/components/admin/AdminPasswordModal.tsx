@@ -14,6 +14,9 @@ const AdminPasswordModal: React.FC<AdminPasswordModalProps> = ({ onClose, onUnau
     const [currentPassword, setCurrentPassword] = useState("");
     const [newPassword, setNewPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
+    const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+    const [showNewPassword, setShowNewPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
@@ -93,48 +96,87 @@ const AdminPasswordModal: React.FC<AdminPasswordModalProps> = ({ onClose, onUnau
                     <label className="p-label" htmlFor="admin-current-password">
                         Mật khẩu hiện tại
                     </label>
-                    <input
-                        id="admin-current-password"
-                        className="p-input"
-                        type="password"
-                        autoComplete="current-password"
-                        value={currentPassword}
-                        onChange={e => setCurrentPassword(e.target.value)}
-                        disabled={saving}
-                        required
-                    />
+                    <div className="p-password-wrap">
+                        <input
+                            id="admin-current-password"
+                            className="p-input"
+                            type={showCurrentPassword ? "text" : "password"}
+                            autoComplete="current-password"
+                            value={currentPassword}
+                            onChange={e => setCurrentPassword(e.target.value)}
+                            disabled={saving}
+                            required
+                        />
+                        <button
+                            type="button"
+                            className="p-password-toggle"
+                            onClick={() => setShowCurrentPassword(prev => !prev)}
+                            aria-label={showCurrentPassword ? "Ẩn mật khẩu hiện tại" : "Hiện mật khẩu hiện tại"}
+                            aria-pressed={showCurrentPassword}
+                            title={showCurrentPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                            disabled={saving}
+                        >
+                            <PixelIcon name={showCurrentPassword ? "eyeOff" : "eye"} size={18} />
+                        </button>
+                    </div>
                 </div>
                 <div className="p-field">
                     <label className="p-label" htmlFor="admin-new-password">
                         Mật khẩu mới
                     </label>
-                    <input
-                        id="admin-new-password"
-                        className="p-input"
-                        type="password"
-                        autoComplete="new-password"
-                        minLength={MIN_PASSWORD_LENGTH}
-                        value={newPassword}
-                        onChange={e => setNewPassword(e.target.value)}
-                        disabled={saving}
-                        required
-                    />
+                    <div className="p-password-wrap">
+                        <input
+                            id="admin-new-password"
+                            className="p-input"
+                            type={showNewPassword ? "text" : "password"}
+                            autoComplete="new-password"
+                            minLength={MIN_PASSWORD_LENGTH}
+                            value={newPassword}
+                            onChange={e => setNewPassword(e.target.value)}
+                            disabled={saving}
+                            required
+                        />
+                        <button
+                            type="button"
+                            className="p-password-toggle"
+                            onClick={() => setShowNewPassword(prev => !prev)}
+                            aria-label={showNewPassword ? "Ẩn mật khẩu mới" : "Hiện mật khẩu mới"}
+                            aria-pressed={showNewPassword}
+                            title={showNewPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                            disabled={saving}
+                        >
+                            <PixelIcon name={showNewPassword ? "eyeOff" : "eye"} size={18} />
+                        </button>
+                    </div>
                 </div>
                 <div className="p-field">
                     <label className="p-label" htmlFor="admin-confirm-password">
                         Nhập lại mật khẩu mới
                     </label>
-                    <input
-                        id="admin-confirm-password"
-                        className="p-input"
-                        type="password"
-                        autoComplete="new-password"
-                        minLength={MIN_PASSWORD_LENGTH}
-                        value={confirmPassword}
-                        onChange={e => setConfirmPassword(e.target.value)}
-                        disabled={saving}
-                        required
-                    />
+                    <div className="p-password-wrap">
+                        <input
+                            id="admin-confirm-password"
+                            className="p-input"
+                            type={showConfirmPassword ? "text" : "password"}
+                            autoComplete="new-password"
+                            minLength={MIN_PASSWORD_LENGTH}
+                            value={confirmPassword}
+                            onChange={e => setConfirmPassword(e.target.value)}
+                            disabled={saving}
+                            required
+                        />
+                        <button
+                            type="button"
+                            className="p-password-toggle"
+                            onClick={() => setShowConfirmPassword(prev => !prev)}
+                            aria-label={showConfirmPassword ? "Ẩn xác nhận mật khẩu mới" : "Hiện xác nhận mật khẩu mới"}
+                            aria-pressed={showConfirmPassword}
+                            title={showConfirmPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                            disabled={saving}
+                        >
+                            <PixelIcon name={showConfirmPassword ? "eyeOff" : "eye"} size={18} />
+                        </button>
+                    </div>
                 </div>
                 {error && <div className="admin-alert admin-alert--error" role="alert">{error}</div>}
                 {success && <div className="admin-alert admin-alert--success" role="status">{success}</div>}

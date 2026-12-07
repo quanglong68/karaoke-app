@@ -34,7 +34,8 @@ export type PixelIconName =
     | "arrowUp"
     | "arrowDown"
     | "scissors"
-    | "eye";
+    | "eye"
+    | "eyeOff";
 
 const ICONS: Record<PixelIconName, ReactNode> = {
     mic: (
@@ -192,6 +193,14 @@ const ICONS: Record<PixelIconName, ReactNode> = {
         <>
             <path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z" />
             <circle cx="12" cy="12" r="3" />
+        </>
+    ),
+    eyeOff: (
+        <>
+            <path d="M3 3l18 18" />
+            <path d="M10.6 6.2A10.7 10.7 0 0 1 12 6c6 0 10 6 10 6a17.4 17.4 0 0 1-3.3 3.9" />
+            <path d="M6.4 6.4A17.7 17.7 0 0 0 2 12s4 6 10 6c1.5 0 2.9-.3 4.2-.9" />
+            <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
         </>
     ),
 };

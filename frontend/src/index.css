@@ -379,6 +379,53 @@ textarea.p-input {
   flex-direction: column;
 }
 
+.p-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.p-password-wrap .p-input {
+  padding-right: 50px;
+}
+
+.p-password-toggle {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--ink-2);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.p-password-toggle:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(67, 49, 61, 0.08);
+  border-color: rgba(67, 49, 61, 0.25);
+}
+
+.p-password-toggle:focus-visible {
+  outline: none;
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--mustard);
+}
+
+.p-password-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .p-divider {
   display: flex;
   align-items: center;

@@ -19,6 +19,7 @@ const loginErrorMessage = (error: unknown): string => {
 const AdminLoginPage: React.FC = () => {
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
+    const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [checkingSession, setCheckingSession] = useState(true);
     const [error, setError] = useState("");
@@ -123,15 +124,27 @@ const AdminLoginPage: React.FC = () => {
                                     <PixelIcon name="gear" size={15} />
                                     Mật khẩu
                                 </label>
-                                <input
-                                    id="admin-password"
-                                    className="p-input"
-                                    type="password"
-                                    value={password}
-                                    onChange={event => setPassword(event.target.value)}
-                                    autoComplete="current-password"
-                                    required
-                                />
+                                <div className="p-password-wrap">
+                                    <input
+                                        id="admin-password"
+                                        className="p-input"
+                                        type={showPassword ? "text" : "password"}
+                                        value={password}
+                                        onChange={event => setPassword(event.target.value)}
+                                        autoComplete="current-password"
+                                        required
+                                    />
+                                    <button
+                                        type="button"
+                                        className="p-password-toggle"
+                                        onClick={() => setShowPassword(prev => !prev)}
+                                        aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                                        aria-pressed={showPassword}
+                                        title={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                                    >
+                                        <PixelIcon name={showPassword ? "eyeOff" : "eye"} size={18} />
+                                    </button>
+                                </div>
                             </div>
 
                             {error && <div className="admin-alert admin-alert--error" role="alert">{error}</div>}
