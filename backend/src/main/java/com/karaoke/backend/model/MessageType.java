@@ -19,5 +19,6 @@ public enum MessageType {
     RENAME,
     RTC_SIGNAL,
     USER_LYRICS,
-    PRELOAD
+    PRELOAD,
+    RETURN_TO_LOBBY
 }

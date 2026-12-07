@@ -39,10 +39,15 @@ class SupportPaymentServiceTest {
     @Test
     void partyPassWebhookIssues32HourPassAndUpgradesActiveRoom() {
         var zeroSummary = supportPaymentService.getSummary();
-        assertTrue(zeroSummary.monthlyRaisedVnd() >= 36_000L && zeroSummary.monthlyRaisedVnd() < 50_000L,
-                "Social proof baseline must be > 0 and < 50k");
+        assertTrue(zeroSummary.monthlyRaisedVnd() >= 80_000L,
+                "Social proof baseline must reflect seeded Top 3 (50k + 20k + 10k)");
         assertTrue(zeroSummary.sleepCompensationNote().contains("01:00 – 07:00"),
                 "Sleep compensation note must match frontend 01:00 – 07:00 schedule");
+        assertFalse(zeroSummary.topSupporters().isEmpty());
+        assertEquals(1, zeroSummary.topSupporters().get(0).rank());
+        assertTrue(zeroSummary.topSupporters().get(0).isPremium());
+        assertEquals("PREMIUM", zeroSummary.topSupporters().get(0).tier());
+        assertEquals(50_000L, zeroSummary.topSupporters().get(0).totalAmountVnd());
 
         RoomJoinResponse hostJoined = roomService.createRoom("Phòng Đêm", "Long");
         String roomId = hostJoined.getRoom().roomId();
@@ -51,6 +56,8 @@ class SupportPaymentServiceTest {
                 "PARTY_PASS", null, "Long", "Nuôi server", roomId));
 
         assertEquals(3000, order.amountVnd());
+        assertEquals(1, order.grantedDays());
+        assertEquals(32, order.grantedHours());
         assertTrue(order.orderCode().startsWith("KRKPASS"));
         assertTrue(order.qrUrl().contains("img.vietqr.io"));
 
@@ -60,11 +67,14 @@ class SupportPaymentServiceTest {
                 new SupportPaymentService.SepayWebhookPayload(
                         "MBBank", "2026-12-04", "0333333333", order.orderCode(), "in", 3000L, "REF1", null)));
 
-        // Process valid webhook
+        // Process valid webhook with messy MBBank content (space + glued trailing text) and Bearer prefix
+        String prefix = order.orderCode().substring(0, 7);
+        String suffix = order.orderCode().substring(7);
+        String messyContent = "MBVCB.123456." + prefix + " " + suffix + "CT TU NGUYEN VAN A";
         Map<String, Object> result = supportPaymentService.processSepayWebhook(
-                "Apikey " + sepayProperties.getApiKey(),
+                "Bearer " + sepayProperties.getApiKey(),
                 new SupportPaymentService.SepayWebhookPayload(
-                        "MBBank", "2026-12-04", "0333333333", "CK " + order.orderCode(), "in", 3000L, "REF2", null));
+                        "MBBank", "2026-12-04", "0333333333", messyContent, "in", 3000L, "REF2", null));
 
         assertEquals(Boolean.TRUE, result.get("success"));
         String passCode = String.valueOf(result.get("passCode"));
@@ -91,27 +101,57 @@ class SupportPaymentServiceTest {
     }
 
     @Test
-    void tipOrderRejectsAmountUnder2000AndGrants30DayCrownWhenPaid() {
+    void customDonateRejectsUnder3000ScalesRoomHostDaysAndCrownsTop1Premium() {
+        assertThrows(AppException.class, () -> supportPaymentService.createOrder(
+                new SupportPaymentService.CreateSupportOrderRequest("DONATE", 2000, "Bạn A", "Ủng hộ", null)));
         assertThrows(AppException.class, () -> supportPaymentService.createOrder(
                 new SupportPaymentService.CreateSupportOrderRequest("TIP", 500, "Bạn A", "Ủng hộ", null)));
 
-        var tipOrder = supportPaymentService.createOrder(
-                new SupportPaymentService.CreateSupportOrderRequest("TIP", 10000, "Bạn Mì Tôm", "Cứu đói", null));
-        assertTrue(tipOrder.orderCode().startsWith("KRKTIP"));
+        // Custom 15,000đ -> 5 days (120h + 8h = 128h) with full 8-player Room Host privileges
+        var midOrder = supportPaymentService.createOrder(
+                new SupportPaymentService.CreateSupportOrderRequest("DONATE", 15_000, "Bạn Mì Tôm", "Cứu đói", null));
+        assertTrue(midOrder.orderCode().startsWith("KRKDON"));
+        assertEquals(5, midOrder.grantedDays());
+        assertEquals(128, midOrder.grantedHours());
 
-        var res = supportPaymentService.processSepayWebhook(
+        var midRes = supportPaymentService.processSepayWebhook(
                 "Apikey " + sepayProperties.getApiKey(),
                 new SupportPaymentService.SepayWebhookPayload(
-                        "MBBank", "2026-12-04", "0333333333", tipOrder.orderCode(), "in", 10000L, "REF_TIP", null));
-        assertEquals("SUPPORTER_CROWN", res.get("passType"));
-        var verify = supportPaymentService.verifyPass(String.valueOf(res.get("passCode")));
-        assertTrue(verify.valid());
-        assertTrue(verify.expiresAt().isAfter(OffsetDateTime.now().plusDays(29)));
+                        "MBBank", "2026-12-04", "0333333333", midOrder.orderCode(), "in", 15_000L, "REF_MID", null));
+        assertEquals("PARTY_PASS", midRes.get("passType"));
+        var midVerify = supportPaymentService.verifyPass(String.valueOf(midRes.get("passCode")));
+        assertTrue(midVerify.valid());
+        assertEquals(8, midVerify.maxPlayers());
+
+        // Custom 60,000đ -> 20 days (480h + 8h = 488h), PREMIUM passType & overtakes #1 on Top Supporters!
+        var vipOrder = supportPaymentService.createOrder(
+                new SupportPaymentService.CreateSupportOrderRequest("DONATE", 60_000, "Đại Gia Karaoke", "Quẩy banh nóc!", null));
+        assertEquals(20, vipOrder.grantedDays());
+        assertEquals(488, vipOrder.grantedHours());
+
+        var vipRes = supportPaymentService.processSepayWebhook(
+                "Apikey " + sepayProperties.getApiKey(),
+                new SupportPaymentService.SepayWebhookPayload(
+                        "MBBank", "2026-12-04", "0333333333", vipOrder.orderCode(), "in", 60_000L, "REF_VIP", null));
+        assertEquals("PREMIUM", vipRes.get("passType"));
+        String vipCode = String.valueOf(vipRes.get("passCode"));
+        var vipVerify = supportPaymentService.verifyPass(vipCode);
+        assertTrue(vipVerify.valid());
+        assertEquals(8, vipVerify.maxPlayers());
+        assertTrue(vipVerify.expiresAt().isAfter(OffsetDateTime.now().plusDays(19)));
+
+        // Creating a room with PREMIUM pass grants 8-player VIP room + PREMIUM badge
+        RoomJoinResponse premiumRoom = roomService.createRoom("Phòng Đại Gia", "Đại Gia Karaoke", vipCode, 7, 6);
+        assertTrue(premiumRoom.getRoom().vipRoom());
+        assertEquals(8, premiumRoom.getRoom().maxPlayers());
+        assertEquals("PREMIUM", premiumRoom.getUser().getBadge());
 
         var summary = supportPaymentService.getSummary();
-        assertTrue(summary.monthlyRaisedVnd() >= 46_000L && summary.monthlyRaisedVnd() < 65_000L,
-                "Social proof baseline + paid order must increase total cleanly");
         assertEquals(8, summary.partyPassMaxPlayers());
         assertTrue(summary.recentSupporters().size() >= 3);
+        assertEquals("Đại Gia Karaoke", summary.topSupporters().get(0).ownerName());
+        assertEquals(60_000L, summary.topSupporters().get(0).totalAmountVnd());
+        assertTrue(summary.topSupporters().get(0).isPremium());
+        assertEquals("PREMIUM", summary.topSupporters().get(0).tier());
     }
 }

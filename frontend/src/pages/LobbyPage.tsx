@@ -107,7 +107,7 @@ export default function LobbyPage() {
         try {
             const activePass = passCode || storage.getPassCode() || undefined;
             const activeType = passType || storage.getPassType();
-            const isPartyPass = Boolean(activePass && activeType === "PARTY_PASS");
+            const isPartyPass = Boolean(activePass && (activeType === "PARTY_PASS" || activeType === "PREMIUM"));
             const data = await roomService.createRoom(roomName.trim(), userName.trim(), {
                 passCode: activePass,
                 customMaxRounds: isPartyPass ? customMaxRounds : undefined,
@@ -308,7 +308,7 @@ export default function LobbyPage() {
                                 </button>
                             </div>
 
-                            {passCode && passType === "PARTY_PASS" && (
+                            {passCode && (passType === "PARTY_PASS" || passType === "PREMIUM") && (
                                 <div className="kb-party-rules" aria-label="Tùy chỉnh luật Vé Chủ Phòng VIP">
                                     <div className="kb-party-rules__field">
                                         <label className="p-tiny" htmlFor="vip-max-rounds">

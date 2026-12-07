@@ -84,8 +84,8 @@ public class RoomService {
 
         GameSettings settings = gameConfigService.current();
         SupporterPassEntity activePass = findValidPass(passCode).orElse(null);
-        boolean isPartyPass = activePass != null && "PARTY_PASS".equals(activePass.getPassType());
-        String badge = isPartyPass ? "VIP_HOST" : (activePass != null ? "SUPPORTER" : "NONE");
+        boolean isPartyPass = activePass != null && SupportPaymentService.isRoomHostPass(activePass.getPassType());
+        String badge = badgeForPass(activePass);
 
         if (isPartyPass) {
             GameConfigService.PartyPassConfig partyCfg = gameConfigService.partyPassConfig();
@@ -130,9 +130,7 @@ public class RoomService {
         String safeUserName = sanitizeName(userName, "USER_NAME_INVALID", MAX_NAME_LENGTH);
         Room room = requireRoom(roomId);
         SupporterPassEntity activePass = findValidPass(passCode).orElse(null);
-        String badge = activePass == null
-                ? "NONE"
-                : ("PARTY_PASS".equals(activePass.getPassType()) ? "VIP_HOST" : "SUPPORTER");
+        String badge = badgeForPass(activePass);
 
         User user;
         synchronized (room) {
@@ -148,6 +146,16 @@ public class RoomService {
 
         String token = sessionService.issue(room.getRoomId(), user.getUserId());
         return new RoomJoinResponse(RoomView.from(room), user, token, room.settingsOrDefault());
+    }
+
+    private static String badgeForPass(SupporterPassEntity activePass) {
+        if (activePass == null) {
+            return "NONE";
+        }
+        if ("PREMIUM".equals(activePass.getPassType())) {
+            return "PREMIUM";
+        }
+        return "PARTY_PASS".equals(activePass.getPassType()) ? "VIP_HOST" : "SUPPORTER";
     }
 
     private Optional<SupporterPassEntity> findValidPass(String rawPassCode) {

@@ -12,4 +12,6 @@ public interface SupporterPassRepository extends JpaRepository<SupporterPassEnti
     Optional<SupporterPassEntity> findByPassCodeIgnoreCaseAndExpiresAtAfter(String passCode, OffsetDateTime now);
 
     List<SupporterPassEntity> findByOrderByCreatedAtDesc(Pageable pageable);
+
+    List<SupporterPassEntity> findTop200ByOrderByCreatedAtDesc();
 }

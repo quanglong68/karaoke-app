@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supportService } from "../../services/supportService";
-import type { SupportSummary } from "../../types/room";
+import type { SupportSummary, TopSupporterItem } from "../../types/room";
 import { storage } from "../../utils/storage";
 import PixelIcon from "../ui/PixelIcon";
 import VietQrSupportModal from "./VietQrSupportModal";
@@ -9,21 +9,53 @@ interface SupporterTipBoxProps {
     playerName: string;
     roomId?: string | null;
     compact?: boolean;
+    variant?: "lobby" | "endgame";
+    onSkipDonate?: () => void;
     onPassChanged?: (passCode: string, passType: string) => void;
+}
+
+const QUICK_PICKS = [
+    { amount: 3000, label: "3k · 1 ngày" },
+    { amount: 10000, label: "10k · 3 ngày" },
+    { amount: 20000, label: "20k · 6 ngày" },
+    { amount: 50000, label: "50k · 👑 PREMIUM", premium: true },
+];
+
+function fallbackTopSupporters(summary: SupportSummary): TopSupporterItem[] {
+    if (summary.topSupporters && summary.topSupporters.length > 0) {
+        return summary.topSupporters;
+    }
+    return summary.recentSupporters.slice(0, 3).map((item, idx) => ({
+        rank: idx + 1,
+        ownerName: item.ownerName,
+        totalAmountVnd: item.amountVnd,
+        donationCount: 1,
+        message: item.message,
+        tier: idx === 0 ? "PREMIUM" : idx === 1 ? "SILVER" : "BRONZE",
+        isPremium: idx === 0 || item.amountVnd >= 50000,
+        latestAt: item.createdAt,
+    }));
 }
 
 export default function SupporterTipBox({
     playerName,
     roomId,
     compact = false,
+    variant,
+    onSkipDonate,
     onPassChanged,
 }: SupporterTipBoxProps) {
+    const mode = variant ?? (compact ? "endgame" : "lobby");
+    const isEndgame = mode === "endgame";
+
     const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
     const [summary, setSummary] = useState<SupportSummary | null>(null);
     const [reloadTick, setReloadTick] = useState(0);
 
     const [modalOpen, setModalOpen] = useState(false);
-    const [modalMode, setModalMode] = useState<"PARTY_PASS" | "TIP">("PARTY_PASS");
+    const [selectedAmount, setSelectedAmount] = useState<number>(10000);
+    const [resumeOrderCode, setResumeOrderCode] = useState<string | null>(null);
+    const [pendingOrderCode, setPendingOrderCode] = useState(() => storage.getPendingOrderCode());
 
     const [activePassCode, setActivePassCode] = useState(() => storage.getPassCode());
     const [activePassType, setActivePassType] = useState(() => storage.getPassType());
@@ -52,6 +84,8 @@ export default function SupporterTipBox({
     const handlePassActivated = (code: string, type: string) => {
         setActivePassCode(code);
         setActivePassType(type);
+        setPendingOrderCode("");
+        setResumeOrderCode(null);
         setPassStatusMsg(`Đã kích hoạt mã ${code}!`);
         onPassChanged?.(code, type);
         setReloadTick((t) => t + 1);
@@ -74,7 +108,12 @@ export default function SupporterTipBox({
             setActivePassCode(info.passCode);
             setActivePassType(info.passType);
             setInputPass("");
-            setPassStatusMsg(`Đã nạp ${info.passType === "PARTY_PASS" ? "Vé Chủ Phòng 8 người" : "Vương miện Mì Tôm"}!`);
+            const label = info.passType === "PREMIUM"
+                ? "Huy hiệu PREMIUM & Vé Chủ Phòng 8 người"
+                : info.passType === "PARTY_PASS"
+                    ? "Vé Chủ Phòng VIP 8 người"
+                    : "Vương miện Mì Tôm";
+            setPassStatusMsg(`Đã nạp ${label}!`);
             onPassChanged?.(info.passCode, info.passType);
         } catch {
             setPassStatusMsg("Không tìm thấy mã Pass này.");
@@ -83,32 +122,58 @@ export default function SupporterTipBox({
         }
     };
 
+    const openDonateWithAmount = (amount: number) => {
+        setResumeOrderCode(null);
+        setSelectedAmount(amount);
+        setModalOpen(true);
+    };
+
+    const openResumeOrder = () => {
+        if (!pendingOrderCode) return;
+        setResumeOrderCode(pendingOrderCode);
+        setModalOpen(true);
+    };
+
     const raised = summary?.monthlyRaisedVnd ?? 0;
     const goal = summary?.monthlyGoalVnd ?? 300000;
+    const pricePerDay = summary?.partyPassPriceVnd ?? 3000;
+    const maxPlayers = summary?.partyPassMaxPlayers ?? 8;
     const pct = Math.min(100, Math.round((raised / Math.max(1, goal)) * 100));
+    const topDonors = summary ? fallbackTopSupporters(summary) : [];
+    const topOneAmount = topDonors.length > 0 ? topDonors[0].totalAmountVnd : 50000;
 
     return (
         <>
             <section
-                className={`p-panel kb-support-box${compact ? " kb-support-box--compact" : ""}`}
+                className={`p-panel kb-support-box${isEndgame ? " kb-support-box--endgame" : ""}`}
                 aria-label="Hũ mì tôm cứu đói sinh viên chủ server"
             >
                 <div className="p-panel-head">
                     <PixelIcon name="crown" size={16} />
-                    <span>Cứu Đói SV Đỗ Nghèo Khỉ</span>
+                    <span>Quầy Tiếp Tế · Bảng Vàng Donate</span>
                     {activePassCode && (
-                        <span className="p-chip p-chip--mustard kb-active-pass-chip">
+                        <span
+                            className={`p-chip kb-active-pass-chip ${
+                                activePassType === "PREMIUM" ? "kb-chip--premium" : "p-chip--mustard"
+                            }`}
+                        >
                             <PixelIcon name="key" size={12} />
-                            {activePassType === "PARTY_PASS" ? "Vé 8 người · 32h" : "Vương miện"}: {activePassCode}
+                            {activePassType === "PREMIUM"
+                                ? "PREMIUM"
+                                : activePassType === "PARTY_PASS"
+                                    ? "VIP Chủ Phòng"
+                                    : "Vương miện"}
+                            : {activePassCode}
                         </span>
                     )}
                 </div>
 
                 <div className="p-panel-body kb-support-body">
                     <p className="kb-support-story">
-                        Một SV đỗ nghèo khỉ tự code &amp; gồng server 😅 Nếu game của tớ đem lại tiếng cười thì cứu tớ{" "}
-                        <strong>tô mì gói 3k</strong> — nhận ngay <strong>Vé Chủ Phòng 32 tiếng</strong> (mở phòng tối đa{" "}
-                        <strong>8 người</strong> + chỉnh luật riêng)!
+                        Một SV đỗ nghèo khỉ tự code &amp; gồng server 😅 Ủng hộ tùy tâm từ{" "}
+                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ</strong> — cứ{" "}
+                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ = 1 ngày</strong> quyền{" "}
+                        <strong>Chủ Phòng VIP ({maxPlayers} người + tùy chỉnh luật)</strong>, nạp càng nhiều ngày VIP càng dài!
                     </p>
 
                     {status === "loading" && (
@@ -138,7 +203,7 @@ export default function SupporterTipBox({
                         <div className="kb-jar-meter">
                             <div className="kb-jar-meter__labels">
                                 <span>
-                                    🍜 Tháng này gom được:{" "}
+                                    🍜 Hũ mì tháng này:{" "}
                                     <strong>
                                         {raised.toLocaleString("vi-VN")}đ / {goal.toLocaleString("vi-VN")}đ
                                     </strong>
@@ -157,32 +222,94 @@ export default function SupporterTipBox({
                         </div>
                     )}
 
+                    {status === "ready" && topDonors.length > 0 && (
+                        <div className="kb-donor-board" aria-label="Bảng xếp hạng Top Donate">
+                            <div className="kb-donor-board__head">
+                                <PixelIcon name="trophy" size={14} />
+                                <span>Top Mạnh Thường Quân</span>
+                                <span className="kb-donor-board__hint">Top 1 nhận 👑 PREMIUM</span>
+                            </div>
+                            <div className="kb-donor-list">
+                                {topDonors.slice(0, 3).map((donor) => {
+                                    const rankClass = donor.rank <= 3 ? ` kb-donor-row--${donor.rank}` : "";
+                                    return (
+                                        <div key={`${donor.rank}-${donor.ownerName}`} className={`kb-donor-row${rankClass}`}>
+                                            <span className={`kb-donor-rank kb-donor-rank--${Math.min(donor.rank, 3)}`}>
+                                                {donor.rank === 1 ? "👑" : `#${donor.rank}`}
+                                            </span>
+                                            <div className="kb-donor-info">
+                                                <div className="kb-donor-name-line">
+                                                    <strong className="kb-donor-name">{donor.ownerName}</strong>
+                                                    {donor.isPremium && (
+                                                        <span className="kb-badge-chip kb-badge-chip--premium">
+                                                            <PixelIcon name="crown" size={10} />
+                                                            PREMIUM
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {donor.message && (
+                                                    <span className="kb-donor-msg">“{donor.message}”</span>
+                                                )}
+                                            </div>
+                                            <span className="kb-donor-amount">
+                                                {donor.totalAmountVnd.toLocaleString("vi-VN")}đ
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    {pendingOrderCode && (
+                        <div className="kb-pending-banner">
+                            <span className="p-tiny">
+                                <PixelIcon name="clock" size={13} /> Có đơn <strong>{pendingOrderCode}</strong> đang chờ xác nhận
+                            </span>
+                            <button
+                                type="button"
+                                className="pbtn pbtn--secondary pbtn--sm"
+                                onClick={openResumeOrder}
+                            >
+                                Kiểm tra mã ngay
+                            </button>
+                        </div>
+                    )}
+
+                    <div className="kb-quick-donate-row" role="group" aria-label="Chọn nhanh mức ủng hộ">
+                        {QUICK_PICKS.map((pick) => (
+                            <button
+                                key={pick.amount}
+                                type="button"
+                                className={`kb-quick-pick${pick.premium ? " kb-quick-pick--premium" : ""}`}
+                                onClick={() => openDonateWithAmount(pick.amount)}
+                            >
+                                {pick.label}
+                            </button>
+                        ))}
+                    </div>
+
                     <div className="kb-support-actions">
                         <button
                             type="button"
-                            className="pbtn pbtn--primary pbtn--sm"
-                            onClick={() => {
-                                setModalMode("PARTY_PASS");
-                                setModalOpen(true);
-                            }}
+                            className="pbtn pbtn--primary pbtn--block kb-donate-main-btn"
+                            onClick={() => openDonateWithAmount(selectedAmount)}
                         >
-                            <PixelIcon name="users" size={14} />
-                            Cứu tô mì 3.000đ · Mở Vé Chủ Phòng (32h)
+                            <PixelIcon name="heart" size={16} />
+                            Nhập số tiền ủng hộ (từ 3.000đ) · Mở quyền tạo phòng VIP
                         </button>
-                        <button
-                            type="button"
-                            className="pbtn pbtn--secondary pbtn--sm"
-                            onClick={() => {
-                                setModalMode("TIP");
-                                setModalOpen(true);
-                            }}
-                        >
-                            <PixelIcon name="heart" size={14} />
-                            Tiếp tế Mì Tôm 10k–20k
-                        </button>
+                        {onSkipDonate && (
+                            <button
+                                type="button"
+                                className="pbtn pbtn--ghost pbtn--block kb-poor-btn"
+                                onClick={onSkipDonate}
+                            >
+                                😅 Thôi, tớ còn nghèo hơn · Về màn hình sẵn sàng
+                            </button>
+                        )}
                     </div>
 
-                    {!compact && (
+                    {!isEndgame && (
                         <div className="kb-restore-pass">
                             <label className="p-tiny" htmlFor="kb-pass-restore-input">
                                 Đã có mã Pass 6 ký tự từ máy khác?
@@ -209,31 +336,30 @@ export default function SupporterTipBox({
                             {passStatusMsg && <p className="p-tiny kb-pass-feedback">{passStatusMsg}</p>}
                         </div>
                     )}
-
-                    {!compact && status === "ready" && summary && summary.recentSupporters.length > 0 && (
-                        <div className="kb-supporter-feed">
-                            <span className="p-tiny p-muted">Mạnh thường quân vừa cứu đói:</span>
-                            <div className="kb-supporter-chips">
-                                {summary.recentSupporters.slice(0, 5).map((item, idx) => (
-                                    <span key={`${item.ownerName}-${idx}`} className="p-chip p-chip--sage">
-                                        <PixelIcon name="crown" size={11} />
-                                        {item.ownerName} ({Math.round(item.amountVnd / 1000)}k)
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
-                    )}
                 </div>
             </section>
 
             {modalOpen && (
                 <VietQrSupportModal
-                    key={`${modalMode}-${playerName}`}
+                    key={`${selectedAmount}-${resumeOrderCode ?? "new"}-${playerName}`}
                     open={modalOpen}
-                    initialMode={modalMode}
+                    initialAmountVnd={selectedAmount}
+                    pricePerDayVnd={pricePerDay}
+                    maxPlayers={maxPlayers}
+                    topOneAmountVnd={topOneAmount}
+                    resumeOrderCode={resumeOrderCode}
                     defaultPayerName={playerName}
                     roomId={roomId}
-                    onClose={() => setModalOpen(false)}
+                    onClose={() => {
+                        setModalOpen(false);
+                        setResumeOrderCode(null);
+                        setPendingOrderCode(storage.getPendingOrderCode());
+                    }}
+                    onSkipPoor={() => {
+                        setModalOpen(false);
+                        setResumeOrderCode(null);
+                        onSkipDonate?.();
+                    }}
                     onPassActivated={(code, type) => handlePassActivated(code, type)}
                 />
             )}

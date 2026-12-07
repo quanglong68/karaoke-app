@@ -2,8 +2,6 @@ import type { GameState } from "../../types/game";
 import type { User } from "../../types/user";
 import type { RankedUser } from "./Leaderboard";
 import PixelIcon from "../ui/PixelIcon";
-import SupporterBadgeChip from "../ui/SupporterBadgeChip";
-import SupporterTipBox from "../support/SupporterTipBox";
 
 interface GameOverlaysProps {
     gameState: GameState;
@@ -26,22 +24,7 @@ export default function GameOverlays({
     countdownNum,
     notification,
     noWinnerMessage,
-    rankedPlayers,
 }: GameOverlaysProps) {
-    const topRanks = (() => {
-        const entries: Array<{ user: RankedUser; rank: number }> = [];
-        let rank = 1;
-        rankedPlayers.forEach((player, index) => {
-            if (index > 0 && player.score < rankedPlayers[index - 1].score) {
-                rank = index + 1;
-            }
-            if (rank <= 3) {
-                entries.push({ user: player, rank });
-            }
-        });
-        return entries;
-    })();
-
     const isSuccess = Boolean(notification?.includes("Chúc mừng"));
 
     return (
@@ -111,40 +94,6 @@ export default function GameOverlays({
                         <h2 className={`overlay-title ${isSuccess ? "overlay-score--success" : "overlay-score--fail"}`}>
                             {notification}
                         </h2>
-                    </div>
-                </div>
-            )}
-
-            {gameState === "END_GAME" && (
-                <div className="stage-overlay stage-overlay--endgame">
-                    <div className="overlay-card overlay-card--endgame">
-                        <span className="overlay-kicker">Tổng kết game</span>
-                        <h2 className="overlay-title">Bảng vinh danh</h2>
-                        {topRanks.length > 0 ? (
-                            <div className="champion-list">
-                                {topRanks.map((entry, index) => (
-                                    <div key={`${entry.user.userId}-${index}`} className="champion-row">
-                                        <span className={`rank-badge${entry.rank <= 3 ? ` rank-badge--${entry.rank}` : ""}`}>
-                                            {entry.rank}
-                                        </span>
-                                        <span className="rank-name">
-                                            {entry.user.userName}
-                                            <SupporterBadgeChip badge={entry.user.badge} />
-                                        </span>
-                                        <span className="rank-score">
-                                            <PixelIcon name="star" size={12} />
-                                            {entry.user.score} điểm
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <p className="overlay-text">Chưa có ai ghi điểm.</p>
-                        )}
-                        <SupporterTipBox
-                            playerName={rankedPlayers.find((p) => p.userId === userId)?.userName || ""}
-                            compact
-                        />
                     </div>
                 </div>
             )}

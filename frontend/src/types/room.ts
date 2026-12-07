@@ -76,10 +76,21 @@ export interface SoloFinishResponse {
 
 export interface SupportFeedItem {
   ownerName: string;
-  passType: "PARTY_PASS" | "SUPPORTER_CROWN" | string;
+  passType: "PREMIUM" | "PARTY_PASS" | "SUPPORTER_CROWN" | string;
   amountVnd: number;
   message: string | null;
   createdAt: string;
+}
+
+export interface TopSupporterItem {
+  rank: number;
+  ownerName: string;
+  totalAmountVnd: number;
+  donationCount: number;
+  message: string | null;
+  tier: "PREMIUM" | "SILVER" | "BRONZE" | "SUPPORTER" | string;
+  isPremium: boolean;
+  latestAt: string | null;
 }
 
 export interface SupportSummary {
@@ -89,13 +100,14 @@ export interface SupportSummary {
   partyPassDurationHours: number;
   partyPassMaxPlayers: number;
   recentSupporters: SupportFeedItem[];
+  topSupporters?: TopSupporterItem[];
   sepayConfigured: boolean;
   sleepCompensationNote: string;
 }
 
 export interface SupportOrder {
   orderCode: string;
-  orderType: "PARTY_PASS" | "TIP" | string;
+  orderType: "DONATE" | "PARTY_PASS" | "TIP" | string;
   amountVnd: number;
   payerName: string;
   status: "PENDING" | "PAID" | "EXPIRED" | string;
@@ -104,7 +116,9 @@ export interface SupportOrder {
   accountNumber: string;
   accountName: string;
   passCode: string | null;
-  passType: "PARTY_PASS" | "SUPPORTER_CROWN" | string | null;
+  passType: "PREMIUM" | "PARTY_PASS" | "SUPPORTER_CROWN" | string | null;
+  grantedDays?: number;
+  grantedHours?: number;
   expiresAt: string;
   passExpiresAt: string | null;
 }
@@ -112,7 +126,7 @@ export interface SupportOrder {
 export interface SupporterPassInfo {
   valid: boolean;
   passCode: string;
-  passType: "PARTY_PASS" | "SUPPORTER_CROWN" | string;
+  passType: "PREMIUM" | "PARTY_PASS" | "SUPPORTER_CROWN" | string;
   ownerName: string;
   maxPlayers: number;
   expiresAt: string | null;

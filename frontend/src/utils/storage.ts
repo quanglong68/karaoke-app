@@ -10,6 +10,7 @@ const REMOTE_VOLUME_DEFAULT = 150;
 const SUPPORTER_PASS_CODE_KEY = "karaokePassCode";
 const SUPPORTER_PASS_TYPE_KEY = "karaokePassType";
 const SUPPORTER_PASS_EXPIRES_KEY = "karaokePassExpiresAt";
+const PENDING_ORDER_CODE_KEY = "karaokePendingOrderCode";
 const PENDING_ROOM_ID_KEY = "karaokePendingRoomId";
 
 // Private mode / storage quota can make localStorage throw; the app must keep
@@ -151,6 +152,20 @@ export const storage = {
         remove(SUPPORTER_PASS_CODE_KEY);
         remove(SUPPORTER_PASS_TYPE_KEY);
         remove(SUPPORTER_PASS_EXPIRES_KEY);
+    },
+    getPendingOrderCode(): string {
+        return read(PENDING_ORDER_CODE_KEY) || "";
+    },
+    setPendingOrderCode(value: string): void {
+        const trimmed = value.trim().toUpperCase();
+        if (trimmed) {
+            write(PENDING_ORDER_CODE_KEY, trimmed);
+        } else {
+            remove(PENDING_ORDER_CODE_KEY);
+        }
+    },
+    clearPendingOrderCode(): void {
+        remove(PENDING_ORDER_CODE_KEY);
     },
     getPendingRoomId(): string {
         return readSession(PENDING_ROOM_ID_KEY) || "";

@@ -20,13 +20,16 @@ export const supportService = {
         return response.data;
     },
     createOrder: async (payload: {
-        orderType: "PARTY_PASS" | "TIP";
-        amountVnd?: number | null;
+        orderType?: "DONATE" | "PARTY_PASS" | "TIP";
+        amountVnd: number;
         payerName: string;
         message?: string | null;
         roomId?: string | null;
     }): Promise<SupportOrder> => {
-        const response = await API.post("/api/support/orders", payload);
+        const response = await API.post("/api/support/orders", {
+            orderType: payload.orderType ?? "DONATE",
+            ...payload,
+        });
         return response.data;
     },
     getOrderStatus: async (orderCode: string): Promise<SupportOrder> => {

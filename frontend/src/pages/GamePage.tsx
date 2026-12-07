@@ -26,6 +26,7 @@ import GameStage from "../components/game/GameStage";
 import ChatPanel, { type ChatEntry } from "../components/game/ChatPanel";
 import GameControls from "../components/game/GameControls";
 import GameModals from "../components/game/GameModals";
+import EndGameModal from "../components/game/EndGameModal";
 import Toast from "../components/ui/Toast";
 
 function rankPlayers(players: User[]): RankedUser[] {
@@ -69,6 +70,12 @@ export default function GamePage() {
 
     const [myScore, setMyScore] = useState(0);
     const [playerList, setPlayerList] = useState<User[]>([]);
+    const playerListRef = useRef<User[]>([]);
+    const [endGameRanked, setEndGameRanked] = useState<RankedUser[] | null>(null);
+
+    useEffect(() => {
+        playerListRef.current = playerList;
+    }, [playerList]);
 
     const [currentSongLyrics, setCurrentSongLyrics] = useState("");
     const pendingPerfCountdownRef = useRef<number | null>(null);
@@ -200,6 +207,10 @@ export default function GamePage() {
 
         if (Array.isArray(data.room.players) && data.room.players.length > 0) {
             setPlayerList(data.room.players);
+            playerListRef.current = data.room.players;
+            if (data.room.gameState === "END_GAME") {
+                setEndGameRanked(rankPlayers(data.room.players));
+            }
         }
 
         const round = data.room.activeRound;
@@ -326,6 +337,7 @@ export default function GamePage() {
             }
             case "PLAY_SEGMENT":
                 if (typeof message.content === "string") return;
+                setEndGameRanked(null);
                 setMusicInfo(message.content as MusicInfo);
                 setWinnerUser(null);
                 setCurrentSongLyrics("");
@@ -374,6 +386,7 @@ export default function GamePage() {
                 }
                 break;
             case "END_GAME":
+                setEndGameRanked(rankPlayers(playerListRef.current));
                 setGameState("END_GAME");
                 playSound("applause.mp3");
                 break;
@@ -535,6 +548,13 @@ export default function GamePage() {
         }
     };
 
+    const handleReturnFromEndGame = useCallback(() => {
+        setEndGameRanked(null);
+        if (gameState === "END_GAME" && isHost) {
+            sendRoomMessage("RETURN_TO_LOBBY", "");
+        }
+    }, [gameState, isHost, sendRoomMessage]);
+
     const rankedPlayers = rankPlayers(playerList);
 
     return (
@@ -642,6 +662,21 @@ export default function GamePage() {
                         onConfirmKick={confirmKick}
                         removalNotice={removalNotice}
                         onReturnHome={() => navigateHome()}
+                    />
+                    <EndGameModal
+                        open={endGameRanked !== null}
+                        rankedPlayers={endGameRanked ?? rankedPlayers}
+                        userId={userId}
+                        roomId={roomId}
+                        onReturnToReady={handleReturnFromEndGame}
+                        onPassChanged={(code, type) => {
+                            showToast(
+                                "success",
+                                type === "PREMIUM"
+                                    ? `Đã mở khóa 👑 PREMIUM (${code})! Phòng VIP 8 người đã sẵn sàng!`
+                                    : `Đã mở khóa VIP Chủ Phòng (${code})!`,
+                            );
+                        }}
                     />
                 </>
             }

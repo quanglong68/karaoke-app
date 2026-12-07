@@ -10,7 +10,6 @@ import com.karaoke.backend.persistence.SupporterPassEntity;
 import com.karaoke.backend.persistence.SupporterPassRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,12 +28,17 @@ public class SupportPaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(SupportPaymentService.class);
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final Pattern ORDER_CODE_PATTERN = Pattern.compile("(KRK(?:PASS|TIP)[0-9A-Z]+)");
+    private static final Pattern ORDER_CODE_PATTERN = Pattern.compile("(KRK(?:PASS|TIP|DON))[\\s_.-]*([0-9A-Z]{6})");
     private static final String PASS_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int ORDER_EXPIRY_MINUTES = 20;
-    private static final int SUPPORTER_CROWN_DAYS = 30;
-    private static final int MIN_TIP_VND = 2_000;
-    private static final int MAX_TIP_VND = 5_000_000;
+    private static final int SLEEP_COMPENSATION_HOURS = 8;
+    private static final int MIN_DONATE_VND = 3_000;
+    private static final int MAX_DONATE_VND = 5_000_000;
+    private static final int PREMIUM_THRESHOLD_VND = 50_000;
+
+    public static boolean isRoomHostPass(String passType) {
+        return "PARTY_PASS".equals(passType) || "PREMIUM".equals(passType);
+    }
 
     public record SupporterHighlightDto(
             String ownerName,
@@ -44,6 +48,17 @@ public class SupportPaymentService {
             OffsetDateTime createdAt) {
     }
 
+    public record TopSupporterDto(
+            int rank,
+            String ownerName,
+            long totalAmountVnd,
+            int donationCount,
+            String message,
+            String tier,
+            boolean isPremium,
+            OffsetDateTime latestAt) {
+    }
+
     public record SupportSummaryDto(
             long monthlyRaisedVnd,
             int monthlyGoalVnd,
@@ -51,12 +66,13 @@ public class SupportPaymentService {
             int partyPassDurationHours,
             int partyPassMaxPlayers,
             List<SupporterHighlightDto> recentSupporters,
+            List<TopSupporterDto> topSupporters,
             boolean sepayConfigured,
             String sleepCompensationNote) {
     }
 
     public record CreateSupportOrderRequest(
-            String orderType, // PARTY_PASS | TIP
+            String orderType, // DONATE | PARTY_PASS | TIP
             Integer amountVnd,
             String payerName,
             String message,
@@ -75,6 +91,8 @@ public class SupportPaymentService {
             String accountName,
             String passCode,
             String passType,
+            int grantedDays,
+            int grantedHours,
             OffsetDateTime expiresAt,
             OffsetDateTime passExpiresAt) {
     }
@@ -128,9 +146,11 @@ public class SupportPaymentService {
         long baseline = monthlySocialProofBaselineVnd(monthStart);
         long raised = baseline + realRaised;
 
+        List<SupporterPassEntity> realPasses = supporterPassRepository.findTop200ByOrderByCreatedAtDesc();
+
         List<SupporterHighlightDto> recent = new ArrayList<>(
-                supporterPassRepository.findByOrderByCreatedAtDesc(PageRequest.of(0, 8))
-                        .stream()
+                realPasses.stream()
+                        .limit(8)
                         .map(p -> new SupporterHighlightDto(
                                 p.getOwnerName(),
                                 p.getPassType(),
@@ -142,9 +162,9 @@ public class SupportPaymentService {
         );
         if (recent.size() < 3) {
             List<SupporterHighlightDto> seedHighlights = List.of(
-                    new SupporterHighlightDto("Minh KTX", "PARTY_PASS", 3_000, "Cứu chủ quán tô mì!", monthStart.plusHours(9)),
-                    new SupporterHighlightDto("Hội Bách Khoa", "SUPPORTER_CROWN", 10_000, "Gồng server nha bro", monthStart.plusHours(14)),
-                    new SupporterHighlightDto("Thảo Nhi", "PARTY_PASS", 3_000, "Mở phòng 8 bạn quẩy!", monthStart.plusDays(1).plusHours(2))
+                    new SupporterHighlightDto("Minh Khôi", "PREMIUM", 50_000, "Quẩy hết đêm, giữ server thật mượt nhé!", monthStart.plusDays(1).plusHours(10)),
+                    new SupporterHighlightDto("Hội Bách Khoa", "PARTY_PASS", 20_000, "Gồng server nha bro, phòng 8 người quá cháy!", monthStart.plusHours(14)),
+                    new SupporterHighlightDto("Thảo Nhi", "PARTY_PASS", 10_000, "Cứu chủ quán tô mì trứng + xúc xích!", monthStart.plusHours(9))
             );
             for (SupporterHighlightDto seed : seedHighlights) {
                 if (recent.size() >= 3) break;
@@ -152,22 +172,133 @@ public class SupportPaymentService {
             }
         }
 
+        List<TopSupporterDto> topSupporters = buildTopSupporters(realPasses, monthStart);
+        int pricePerDay = pricePerDayVnd(cfg);
+
         return new SupportSummaryDto(
                 raised,
                 cfg.tipGoalMonthlyVnd(),
-                cfg.priceVnd(),
+                pricePerDay,
                 cfg.durationHours(),
                 cfg.maxPlayers(),
                 recent,
+                topSupporters,
                 sepayProperties.isConfigured(),
-                "Server nghỉ đêm 01:00 – 07:00 cho đỡ tốn điện nên Vé Chủ Phòng tự động cộng bù sẵn +8h thành "
-                        + cfg.durationHours() + " tiếng!"
+                "Cứ " + String.format(Locale.US, "%,d", pricePerDay).replace(',', '.')
+                        + "đ = 1 ngày Chủ Phòng VIP (" + cfg.maxPlayers()
+                        + " người + tự chỉnh luật), tự động cộng bù +8h nghỉ đêm 01:00 – 07:00!"
         );
+    }
+
+    private static final class DonorAggregate {
+        String displayName;
+        long totalAmountVnd;
+        int donationCount;
+        String latestMessage;
+        OffsetDateTime latestAt;
+        boolean realDonor;
+
+        DonorAggregate(String displayName, long totalAmountVnd, int donationCount,
+                String latestMessage, OffsetDateTime latestAt, boolean realDonor) {
+            this.displayName = displayName;
+            this.totalAmountVnd = totalAmountVnd;
+            this.donationCount = donationCount;
+            this.latestMessage = latestMessage;
+            this.latestAt = latestAt;
+            this.realDonor = realDonor;
+        }
+    }
+
+    private List<TopSupporterDto> buildTopSupporters(List<SupporterPassEntity> realPasses, OffsetDateTime monthStart) {
+        Map<String, DonorAggregate> byKey = new LinkedHashMap<>();
+
+        for (SupporterPassEntity pass : realPasses) {
+            String name = pass.getOwnerName() == null ? "Ẩn danh hảo tâm" : pass.getOwnerName().trim();
+            if (name.isEmpty()) {
+                name = "Ẩn danh hảo tâm";
+            }
+            String key = name.toLowerCase(Locale.ROOT);
+            DonorAggregate existing = byKey.get(key);
+            if (existing == null) {
+                byKey.put(key, new DonorAggregate(
+                        name,
+                        pass.getAmountVnd(),
+                        1,
+                        pass.getMessage(),
+                        pass.getCreatedAt(),
+                        true
+                ));
+            } else {
+                existing.totalAmountVnd += pass.getAmountVnd();
+                existing.donationCount += 1;
+                if (existing.latestMessage == null && pass.getMessage() != null) {
+                    existing.latestMessage = pass.getMessage();
+                }
+            }
+        }
+
+        // Seed social-proof top donors (with #1 50,000đ PREMIUM VIP); real donors with equal/higher totals automatically take #1.
+        List<DonorAggregate> seeds = List.of(
+                new DonorAggregate("Minh Khôi", 50_000L, 1, "Quẩy hết đêm, giữ server thật mượt nhé!", monthStart.plusDays(1).plusHours(10), false),
+                new DonorAggregate("Hội Bách Khoa", 20_000L, 1, "Gồng server nha bro, phòng 8 người quá cháy!", monthStart.plusHours(14), false),
+                new DonorAggregate("Thảo Nhi", 10_000L, 1, "Cứu chủ quán tô mì trứng + xúc xích!", monthStart.plusHours(9), false)
+        );
+        for (DonorAggregate seed : seeds) {
+            String key = seed.displayName.toLowerCase(Locale.ROOT);
+            byKey.putIfAbsent(key, seed);
+        }
+
+        List<DonorAggregate> sorted = new ArrayList<>(byKey.values());
+        sorted.sort((a, b) -> {
+            int cmpAmount = Long.compare(b.totalAmountVnd, a.totalAmountVnd);
+            if (cmpAmount != 0) return cmpAmount;
+            int cmpReal = Boolean.compare(b.realDonor, a.realDonor);
+            if (cmpReal != 0) return cmpReal;
+            if (a.latestAt != null && b.latestAt != null) {
+                return b.latestAt.compareTo(a.latestAt);
+            }
+            return 0;
+        });
+
+        List<TopSupporterDto> result = new ArrayList<>();
+        int limit = Math.min(sorted.size(), 5);
+        for (int i = 0; i < limit; i++) {
+            DonorAggregate agg = sorted.get(i);
+            int rank = i + 1;
+            boolean isPremium = rank == 1 || agg.totalAmountVnd >= PREMIUM_THRESHOLD_VND;
+            String tier = rank == 1 ? "PREMIUM" : (rank == 2 ? "SILVER" : (rank == 3 ? "BRONZE" : "SUPPORTER"));
+            result.add(new TopSupporterDto(
+                    rank,
+                    agg.displayName,
+                    agg.totalAmountVnd,
+                    agg.donationCount,
+                    agg.latestMessage,
+                    tier,
+                    isPremium,
+                    agg.latestAt
+            ));
+        }
+        return result;
     }
 
     private static long monthlySocialProofBaselineVnd(OffsetDateTime monthStart) {
         long slot = Math.floorMod(monthStart.getYear() * 12L + monthStart.getMonthValue(), 4L);
-        return 36_000L + slot * 3_000L; // 36.000đ..45.000đ (< 50.000đ) để bar luôn sống động > 0đ
+        return 80_000L + slot * 3_000L; // Khớp tối thiểu Top 3 seed (50k + 20k + 10k = 80k)
+    }
+
+    public static int pricePerDayVnd(GameConfigService.PartyPassConfig cfg) {
+        return Math.max(MIN_DONATE_VND, cfg != null ? cfg.priceVnd() : MIN_DONATE_VND);
+    }
+
+    public static int calculateGrantedHours(int amountVnd, GameConfigService.PartyPassConfig cfg) {
+        int pricePerDay = pricePerDayVnd(cfg);
+        long baseHours = Math.max(24L, ((long) amountVnd * 24L) / pricePerDay);
+        return (int) Math.min(Integer.MAX_VALUE, baseHours + SLEEP_COMPENSATION_HOURS);
+    }
+
+    public static int calculateGrantedDays(int amountVnd, GameConfigService.PartyPassConfig cfg) {
+        int pricePerDay = pricePerDayVnd(cfg);
+        return (int) Math.max(1L, ((long) amountVnd) / pricePerDay);
     }
 
     @Transactional
@@ -175,24 +306,28 @@ public class SupportPaymentService {
         if (!sepayProperties.isConfigured()) {
             throw AppException.unavailable("SEPAY_NOT_CONFIGURED");
         }
-        if (request == null || request.orderType() == null) {
+        if (request == null) {
             throw AppException.badRequest("INVALID_ORDER_TYPE");
         }
-        String type = request.orderType().trim().toUpperCase(Locale.ROOT);
-        if (!"PARTY_PASS".equals(type) && !"TIP".equals(type)) {
+        String type = request.orderType() == null || request.orderType().isBlank()
+                ? "DONATE"
+                : request.orderType().trim().toUpperCase(Locale.ROOT);
+        if (!"PARTY_PASS".equals(type) && !"TIP".equals(type) && !"DONATE".equals(type)) {
             throw AppException.badRequest("INVALID_ORDER_TYPE");
         }
 
         GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
+        int pricePerDay = pricePerDayVnd(cfg);
         int amount;
-        if ("PARTY_PASS".equals(type)) {
-            amount = cfg.priceVnd();
-        } else {
-            int requestedAmount = request.amountVnd() != null ? request.amountVnd() : 10_000;
-            if (requestedAmount < MIN_TIP_VND || requestedAmount > MAX_TIP_VND) {
+        if (request.amountVnd() != null) {
+            if (request.amountVnd() < MIN_DONATE_VND || request.amountVnd() > MAX_DONATE_VND) {
                 throw AppException.badRequest("INVALID_TIP_AMOUNT");
             }
-            amount = requestedAmount;
+            amount = request.amountVnd();
+        } else if ("PARTY_PASS".equals(type)) {
+            amount = pricePerDay;
+        } else {
+            amount = 10_000;
         }
 
         String payerName = (request.payerName() == null || request.payerName().trim().isEmpty())
@@ -206,7 +341,7 @@ public class SupportPaymentService {
                 : null;
 
         OffsetDateTime now = OffsetDateTime.now();
-        String prefix = "PARTY_PASS".equals(type) ? "KRKPASS" : "KRKTIP";
+        String prefix = "PARTY_PASS".equals(type) ? "KRKPASS" : ("TIP".equals(type) ? "KRKTIP" : "KRKDON");
         String orderCode = generateUniqueOrderCode(prefix);
 
         PaymentOrderEntity order = new PaymentOrderEntity();
@@ -250,10 +385,20 @@ public class SupportPaymentService {
                         p.getPassCode(),
                         p.getPassType(),
                         p.getOwnerName(),
-                        "PARTY_PASS".equals(p.getPassType()) ? cfg.maxPlayers() : 0,
+                        isRoomHostPass(p.getPassType()) ? cfg.maxPlayers() : 0,
                         p.getExpiresAt()
                 ))
                 .orElseGet(() -> new SupporterPassDto(false, passCode.trim().toUpperCase(Locale.ROOT), "", "", 0, null));
+    }
+
+    static Optional<String> extractOrderCode(String content, String description) {
+        String rawContent = ((content != null ? content : "") + " "
+                + (description != null ? description : "")).toUpperCase(Locale.ROOT);
+        Matcher matcher = ORDER_CODE_PATTERN.matcher(rawContent);
+        if (!matcher.find()) {
+            return Optional.empty();
+        }
+        return Optional.of(matcher.group(1) + matcher.group(2));
     }
 
     @Transactional
@@ -266,23 +411,29 @@ public class SupportPaymentService {
         if (token.isEmpty() || !MessageDigest.isEqual(
                 configuredKey.getBytes(StandardCharsets.UTF_8),
                 token.getBytes(StandardCharsets.UTF_8))) {
+            log.warn("Rejected SePay webhook: invalid API key");
             throw AppException.unauthorized("INVALID_SEPAY_API_KEY");
         }
+
+        log.info("Received SePay webhook: transferType={}, amount={}, content={}, ref={}",
+                payload != null ? payload.transferType() : null,
+                payload != null ? payload.transferAmount() : null,
+                payload != null ? payload.content() : null,
+                payload != null ? payload.referenceCode() : null);
 
         if (payload == null || !"in".equalsIgnoreCase(payload.transferType())) {
             return Map.of("success", false, "message", "Ignored non-incoming transaction");
         }
 
-        String rawContent = ((payload.content() != null ? payload.content() : "") + " "
-                + (payload.description() != null ? payload.description() : "")).toUpperCase(Locale.ROOT);
-        Matcher matcher = ORDER_CODE_PATTERN.matcher(rawContent);
-        if (!matcher.find()) {
+        Optional<String> extractedCode = extractOrderCode(payload.content(), payload.description());
+        if (extractedCode.isEmpty()) {
             return Map.of("success", false, "message", "No Karaoke order code found");
         }
-        String orderCode = matcher.group(1);
+        String orderCode = extractedCode.get();
 
         Optional<PaymentOrderEntity> orderOpt = paymentOrderRepository.findByOrderCodeForUpdate(orderCode);
         if (orderOpt.isEmpty()) {
+            log.warn("SePay webhook order not found: {}", orderCode);
             return Map.of("success", false, "message", "Order not found: " + orderCode);
         }
 
@@ -293,42 +444,84 @@ public class SupportPaymentService {
 
         long transferAmount = payload.transferAmount() != null ? payload.transferAmount() : 0L;
         if (transferAmount < order.getAmountVnd()) {
+            log.warn("SePay webhook insufficient amount for {}: got {} < required {}", orderCode, transferAmount, order.getAmountVnd());
             return Map.of("success", false, "message", "Insufficient transfer amount");
         }
 
+        int effectiveAmount = (int) Math.min(MAX_DONATE_VND, Math.max(order.getAmountVnd(), transferAmount));
         OffsetDateTime now = OffsetDateTime.now();
         GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
-        String passType = "PARTY_PASS".equals(order.getOrderType()) ? "PARTY_PASS" : "SUPPORTER_CROWN";
-        OffsetDateTime passExpiresAt = "PARTY_PASS".equals(passType)
-                ? now.plusHours(cfg.durationHours())
-                : now.plusDays(SUPPORTER_CROWN_DAYS);
+        int grantedHours = calculateGrantedHours(effectiveAmount, cfg);
+        int grantedDays = calculateGrantedDays(effectiveAmount, cfg);
+        OffsetDateTime passExpiresAt = now.plusHours(grantedHours);
+
+        // Every donation >= 3k grants full Room Host VIP rights; >= 50k (or #1 donor) upgrades badge to PREMIUM!
+        long currentTopAmount = currentHighestDonationVnd();
+        long donorCumulative = effectiveAmount + existingDonorTotalVnd(order.getPayerName());
+        boolean isPremium = effectiveAmount >= PREMIUM_THRESHOLD_VND || donorCumulative >= currentTopAmount;
+        String passType = isPremium ? "PREMIUM" : "PARTY_PASS";
 
         String passCode = generateUniquePassCode();
         SupporterPassEntity pass = new SupporterPassEntity();
         pass.setPassCode(passCode);
         pass.setPassType(passType);
         pass.setOwnerName(order.getPayerName());
-        pass.setAmountVnd(order.getAmountVnd());
+        pass.setAmountVnd(effectiveAmount);
         pass.setMessage(order.getMessage());
         pass.setCreatedAt(now);
         pass.setExpiresAt(passExpiresAt);
         supporterPassRepository.save(pass);
 
+        order.setAmountVnd(effectiveAmount);
         order.setStatus("PAID");
         order.setPaidAt(now);
         order.setPassCode(passCode);
         order.setSepayRef(payload.referenceCode());
         paymentOrderRepository.save(order);
 
-        if ("PARTY_PASS".equals(passType) && order.getRoomId() != null) {
-            upgradeActiveRoomLive(order.getRoomId(), cfg.maxPlayers());
+        if (order.getRoomId() != null) {
+            upgradeActiveRoomLive(order.getRoomId(), cfg.maxPlayers(), isPremium ? "PREMIUM" : "VIP_HOST");
         }
 
-        log.info("Processed SePay support order {} ({}) -> pass {}", order.getOrderCode(), passType, passCode);
-        return Map.of("success", true, "passCode", passCode, "passType", passType);
+        log.info("Processed SePay support order {} ({}, {} VND -> {} days / {}h) -> pass {}",
+                order.getOrderCode(), passType, effectiveAmount, grantedDays, grantedHours, passCode);
+        return Map.of(
+                "success", true,
+                "passCode", passCode,
+                "passType", passType,
+                "grantedDays", grantedDays,
+                "grantedHours", grantedHours
+        );
     }
 
-    private void upgradeActiveRoomLive(String roomId, int maxPlayers) {
+    private long currentHighestDonationVnd() {
+        long highest = PREMIUM_THRESHOLD_VND;
+        Map<String, Long> totals = new HashMap<>();
+        for (SupporterPassEntity p : supporterPassRepository.findTop200ByOrderByCreatedAtDesc()) {
+            String key = (p.getOwnerName() == null ? "" : p.getOwnerName().trim().toLowerCase(Locale.ROOT));
+            if (key.isEmpty()) continue;
+            long next = totals.getOrDefault(key, 0L) + p.getAmountVnd();
+            totals.put(key, next);
+            if (next > highest) {
+                highest = next;
+            }
+        }
+        return highest;
+    }
+
+    private long existingDonorTotalVnd(String payerName) {
+        if (payerName == null || payerName.isBlank()) return 0L;
+        String target = payerName.trim().toLowerCase(Locale.ROOT);
+        long sum = 0L;
+        for (SupporterPassEntity p : supporterPassRepository.findTop200ByOrderByCreatedAtDesc()) {
+            if (p.getOwnerName() != null && p.getOwnerName().trim().toLowerCase(Locale.ROOT).equals(target)) {
+                sum += p.getAmountVnd();
+            }
+        }
+        return sum;
+    }
+
+    private void upgradeActiveRoomLive(String roomId, int maxPlayers, String hostBadge) {
         Room room = roomService.getRoom(roomId);
         if (room == null) return;
         synchronized (room) {
@@ -353,7 +546,7 @@ public class SupportPaymentService {
                 room.getUsers().stream()
                         .filter(com.karaoke.backend.model.User::isHost)
                         .findFirst()
-                        .ifPresent(host -> host.setBadge("VIP_HOST"));
+                        .ifPresent(host -> host.setBadge(hostBadge));
             }
             room.touch();
         }
@@ -366,6 +559,9 @@ public class SupportPaymentService {
                 ? "EXPIRED"
                 : order.getStatus();
         String qrUrl = buildVietQrUrl(order.getAmountVnd(), order.getOrderCode());
+        GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
+        int grantedDays = calculateGrantedDays(order.getAmountVnd(), cfg);
+        int grantedHours = calculateGrantedHours(order.getAmountVnd(), cfg);
         return new SupportOrderDto(
                 order.getOrderCode(),
                 order.getOrderType(),
@@ -378,6 +574,8 @@ public class SupportPaymentService {
                 sepayProperties.getAccountName(),
                 order.getPassCode(),
                 pass != null ? pass.getPassType() : null,
+                grantedDays,
+                grantedHours,
                 order.getExpiresAt(),
                 pass != null ? pass.getExpiresAt() : null
         );
@@ -403,6 +601,9 @@ public class SupportPaymentService {
         if (authHeader == null) return "";
         String trimmed = authHeader.trim();
         if (trimmed.regionMatches(true, 0, "Apikey ", 0, 7)) {
+            return trimmed.substring(7).trim();
+        }
+        if (trimmed.regionMatches(true, 0, "Bearer ", 0, 7)) {
             return trimmed.substring(7).trim();
         }
         return "";

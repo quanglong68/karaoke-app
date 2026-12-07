@@ -28,6 +28,7 @@ public class GameService {
     private final ScheduledExecutorService scheduler;
     private final Map<String, ScheduledFuture<?>> performanceTimers = new ConcurrentHashMap<>();
     private final Map<String, ScheduledFuture<?>> evaluationTimers = new ConcurrentHashMap<>();
+    private final Map<String, ScheduledFuture<?>> endGameTimers = new ConcurrentHashMap<>();
     private final Map<String, Long> performanceStartMillis = new ConcurrentHashMap<>();
 
     private final RoomService roomService;
@@ -140,6 +141,24 @@ public class GameService {
             case PERFORMANCE_EVALUATION:
                 handleEvaluationRequest(roomId, userId);
                 break;
+            case RETURN_TO_LOBBY:
+                handleReturnToLobby(roomId, userId);
+                break;
+        }
+    }
+
+    private void handleReturnToLobby(String roomId, String userId) {
+        Room room = roomService.getRoom(roomId);
+        if (room == null) {
+            return;
+        }
+        boolean canReset;
+        synchronized (room) {
+            User requester = room.getUserById(userId);
+            canReset = room.getGameState() == GameState.END_GAME && requester != null && requester.isHost();
+        }
+        if (canReset) {
+            resetGame(roomId);
         }
     }
 
@@ -739,6 +758,13 @@ public class GameService {
         }
     }
 
+    private void cancelEndGameTimer(String roomId) {
+        ScheduledFuture<?> timer = endGameTimers.remove(roomId);
+        if (timer != null) {
+            timer.cancel(false);
+        }
+    }
+
     public void startEndGamePhase(String roomId) {
         Room room = roomService.getRoom(roomId);
         if (room == null) {
@@ -756,10 +782,16 @@ public class GameService {
             room.setGameState(GameState.END_GAME);
         }
         broadcastState(roomId, GameState.END_GAME, "");
-        scheduler.schedule(() -> resetGame(roomId), room.settingsOrDefault().endGameDelaySeconds(), TimeUnit.SECONDS);
+        cancelEndGameTimer(roomId);
+        ScheduledFuture<?> future = scheduler.schedule(() -> {
+            endGameTimers.remove(roomId);
+            resetGame(roomId);
+        }, room.settingsOrDefault().endGameDelaySeconds(), TimeUnit.SECONDS);
+        endGameTimers.put(roomId, future);
     }
 
     public void resetGame(String roomId) {
+        cancelEndGameTimer(roomId);
         Room room = roomService.getRoom(roomId);
         if (room == null) {
             return;
@@ -797,6 +829,7 @@ public class GameService {
     public void forgetRoom(String roomId) {
         cancelPerformanceTimer(roomId);
         cancelEvaluationTimer(roomId);
+        cancelEndGameTimer(roomId);
         performanceStartMillis.remove(roomId);
     }
 

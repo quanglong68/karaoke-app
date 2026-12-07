@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supportService } from "../../services/supportService";
 import type { SupportOrder } from "../../types/room";
 import { storage } from "../../utils/storage";
@@ -7,36 +7,121 @@ import Modal from "../ui/Modal";
 
 interface VietQrSupportModalProps {
     open: boolean;
-    initialMode: "PARTY_PASS" | "TIP";
+    initialAmountVnd?: number;
+    pricePerDayVnd?: number;
+    maxPlayers?: number;
+    topOneAmountVnd?: number;
+    resumeOrderCode?: string | null;
     defaultPayerName: string;
     roomId?: string | null;
     onClose: () => void;
+    onSkipPoor?: () => void;
     onPassActivated: (passCode: string, passType: string, expiresAt: string | null) => void;
 }
 
-const TIP_AMOUNTS = [
-    { value: 10000, label: "10.000đ · Gói mì tôm trứng" },
-    { value: 20000, label: "20.000đ · Mì 2 vắt + xúc xích" },
+const MIN_DONATE_VND = 3000;
+const MAX_DONATE_VND = 5000000;
+const PREMIUM_THRESHOLD_VND = 50000;
+const SLEEP_BONUS_HOURS = 8;
+
+const QUICK_AMOUNTS = [
+    { value: 3000, label: "3k", tag: "1 ngày" },
+    { value: 10000, label: "10k", tag: "3 ngày" },
+    { value: 20000, label: "20k", tag: "6 ngày" },
+    { value: 50000, label: "50k", tag: "PREMIUM", premium: true },
+    { value: 100000, label: "100k", tag: "33 ngày", premium: true },
 ];
+
+export function calculateVipBenefit(amountVnd: number, pricePerDayVnd = 3000) {
+    const safePrice = Math.max(MIN_DONATE_VND, pricePerDayVnd);
+    const safeAmount = Math.max(0, Math.floor(amountVnd));
+    if (safeAmount < MIN_DONATE_VND) {
+        return { valid: false, baseDays: 0, totalHours: 0, displayDuration: "0 ngày" };
+    }
+    const baseHours = Math.max(24, Math.floor((safeAmount * 24) / safePrice));
+    const totalHours = baseHours + SLEEP_BONUS_HOURS;
+    const baseDays = Math.max(1, Math.floor(safeAmount / safePrice));
+    const totalDays = Math.floor(totalHours / 24);
+    const remHours = totalHours % 24;
+    const displayDuration = remHours > 0
+        ? `${totalDays} ngày ${remHours} giờ`
+        : `${totalDays} ngày tròn`;
+    return { valid: true, baseDays, totalHours, displayDuration };
+}
+
+function parseVndInput(raw: string): number {
+    const digitsOnly = raw.replace(/[^0-9]/g, "");
+    if (!digitsOnly) return 0;
+    return Number(digitsOnly);
+}
 
 export default function VietQrSupportModal({
     open,
-    initialMode,
+    initialAmountVnd = 10000,
+    pricePerDayVnd = 3000,
+    maxPlayers = 8,
+    topOneAmountVnd = 50000,
+    resumeOrderCode = null,
     defaultPayerName,
     roomId,
     onClose,
+    onSkipPoor,
     onPassActivated,
 }: VietQrSupportModalProps) {
-    const [orderType, setOrderType] = useState<"PARTY_PASS" | "TIP">(initialMode);
-    const [tipAmount, setTipAmount] = useState<number>(10000);
+    const [amountText, setAmountText] = useState<string>(() =>
+        String(Math.max(MIN_DONATE_VND, initialAmountVnd))
+    );
     const [payerName, setPayerName] = useState(defaultPayerName || "");
     const [message, setMessage] = useState("");
     const [creating, setCreating] = useState(false);
+    const [checkingNow, setCheckingNow] = useState(false);
+    const [checkFeedback, setCheckFeedback] = useState("");
     const [errorMsg, setErrorMsg] = useState("");
     const [order, setOrder] = useState<SupportOrder | null>(null);
     const [copiedCode, setCopiedCode] = useState(false);
     const [copiedOrderCode, setCopiedOrderCode] = useState(false);
     const [remainingSec, setRemainingSec] = useState<number | null>(null);
+
+    const parsedAmount = parseVndInput(amountText);
+    const benefit = calculateVipBenefit(parsedAmount, pricePerDayVnd);
+    const qualifiesPremium = parsedAmount >= Math.max(PREMIUM_THRESHOLD_VND, topOneAmountVnd);
+
+    const applyPaidOrder = useCallback(
+        (updated: SupportOrder) => {
+            if (updated.status === "PAID" && updated.passCode && updated.passType) {
+                storage.clearPendingOrderCode();
+                storage.setPassCode(updated.passCode);
+                storage.setPassType(updated.passType);
+                if (updated.passExpiresAt) {
+                    storage.setPassExpiresAt(updated.passExpiresAt);
+                }
+                onPassActivated(updated.passCode, updated.passType, updated.passExpiresAt);
+            } else if (updated.status === "EXPIRED") {
+                storage.clearPendingOrderCode();
+            }
+        },
+        [onPassActivated]
+    );
+
+    useEffect(() => {
+        if (!open || !resumeOrderCode || order) return;
+        let cancelled = false;
+        supportService
+            .getOrderStatus(resumeOrderCode)
+            .then((existing) => {
+                if (cancelled) return;
+                setOrder(existing);
+                applyPaidOrder(existing);
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    storage.clearPendingOrderCode();
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [open, resumeOrderCode, order, applyPaidOrder]);
 
     useEffect(() => {
         if (!open || !order || order.status !== "PENDING" || !order.expiresAt) {
@@ -59,44 +144,65 @@ export default function VietQrSupportModal({
                 .getOrderStatus(order.orderCode)
                 .then((updated) => {
                     setOrder(updated);
-                    if (updated.status === "PAID" && updated.passCode && updated.passType) {
-                        storage.setPassCode(updated.passCode);
-                        storage.setPassType(updated.passType);
-                        if (updated.passExpiresAt) {
-                            storage.setPassExpiresAt(updated.passExpiresAt);
-                        }
-                        onPassActivated(updated.passCode, updated.passType, updated.passExpiresAt);
-                    }
+                    applyPaidOrder(updated);
                 })
                 .catch(() => undefined);
         }, 2500);
         return () => window.clearInterval(interval);
-    }, [open, order, onPassActivated]);
+    }, [open, order, applyPaidOrder]);
 
     if (!open) return null;
 
     const handleCreateOrder = async () => {
         if (creating) return;
+        if (parsedAmount < MIN_DONATE_VND) {
+            setErrorMsg("Số tiền ủng hộ tối thiểu là 3.000đ (1 gói mì tôm) nha bạn ơi!");
+            return;
+        }
+        if (parsedAmount > MAX_DONATE_VND) {
+            setErrorMsg("Số tiền mỗi lần tối đa 5.000.000đ nhé!");
+            return;
+        }
         const safeName = payerName.trim() || defaultPayerName.trim();
         if (!safeName) {
-            setErrorMsg("Bạn nhập tên để tụi mình gắn Vương miện vinh danh nha!");
+            setErrorMsg("Bạn nhập tên để tụi mình vinh danh trên Bảng Vàng nha!");
             return;
         }
         setCreating(true);
         setErrorMsg("");
+        setCheckFeedback("");
         try {
             const created = await supportService.createOrder({
-                orderType,
-                amountVnd: orderType === "TIP" ? tipAmount : 3000,
+                orderType: "DONATE",
+                amountVnd: parsedAmount,
                 payerName: safeName,
                 message: message.trim() || null,
                 roomId: roomId || null,
             });
+            storage.setPendingOrderCode(created.orderCode);
             setOrder(created);
         } catch {
             setErrorMsg("Chưa tạo được mã VietQR lúc này. Bạn thử bấm lại nhé!");
         } finally {
             setCreating(false);
+        }
+    };
+
+    const handleManualCheck = async () => {
+        if (!order || checkingNow) return;
+        setCheckingNow(true);
+        setCheckFeedback("");
+        try {
+            const updated = await supportService.getOrderStatus(order.orderCode);
+            setOrder(updated);
+            applyPaidOrder(updated);
+            if (updated.status === "PENDING") {
+                setCheckFeedback("Chưa nhận được tín hiệu ngân hàng. Nếu bạn vừa chuyển xong, đợi 5–15 giây rồi bấm kiểm tra lại nhé!");
+            }
+        } catch {
+            setCheckFeedback("Không kết nối được server lúc này, bạn thử lại sau vài giây nhé.");
+        } finally {
+            setCheckingNow(false);
         }
     };
 
@@ -114,8 +220,13 @@ export default function VietQrSupportModal({
     const handleResetAndClose = () => {
         setOrder(null);
         setErrorMsg("");
+        setCheckFeedback("");
         onClose();
     };
+
+    const orderBenefit = order
+        ? calculateVipBenefit(order.amountVnd, pricePerDayVnd)
+        : benefit;
 
     return (
         <Modal
@@ -127,207 +238,278 @@ export default function VietQrSupportModal({
                 <h2 id="vietqr-support-title" className="modal-title">
                     {order?.status === "PAID"
                         ? "🎉 Tinh tinh! Chủ quán nhận được mì tôm rồi!"
-                        : "Quét VietQR 5 giây · Tự động mở quyền lợi"}
+                        : "Nhập số tiền tùy tâm · Quét VietQR mở VIP tự động"}
                 </h2>
 
-                    {!order && (
-                        <div className="kb-qr-form">
-                            <div className="kb-qr-tabs" role="tablist" aria-label="Chọn gói ủng hộ">
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={orderType === "PARTY_PASS"}
-                                    className={`pbtn pbtn--sm ${orderType === "PARTY_PASS" ? "pbtn--primary" : "pbtn--ghost"}`}
-                                    onClick={() => setOrderType("PARTY_PASS")}
-                                >
-                                    <PixelIcon name="users" size={14} />
-                                    Vé Chủ Phòng 3k (32h)
-                                </button>
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={orderType === "TIP"}
-                                    className={`pbtn pbtn--sm ${orderType === "TIP" ? "pbtn--primary" : "pbtn--ghost"}`}
-                                    onClick={() => setOrderType("TIP")}
-                                >
-                                    <PixelIcon name="heart" size={14} />
-                                    Tiếp tế Mì Tôm 10k–20k
-                                </button>
+                {!order && (
+                    <div className="kb-qr-form">
+                        <div className="p-field">
+                            <label className="p-label" htmlFor="qr-custom-amount">
+                                <PixelIcon name="star" size={14} />
+                                Số tiền muốn donate (tối thiểu 3.000đ)
+                            </label>
+                            <div className="kb-amount-input-wrap">
+                                <input
+                                    id="qr-custom-amount"
+                                    className="p-input kb-amount-input"
+                                    type="text"
+                                    inputMode="numeric"
+                                    placeholder="Nhập số tiền (VD: 10000)"
+                                    value={amountText}
+                                    onChange={(e) => {
+                                        const cleaned = e.target.value.replace(/[^0-9.,\s]/g, "");
+                                        setAmountText(cleaned);
+                                        if (errorMsg) setErrorMsg("");
+                                    }}
+                                />
+                                <span className="kb-amount-unit">VNĐ</span>
                             </div>
 
-                            {orderType === "PARTY_PASS" ? (
-                                <div className="kb-perk-card">
-                                    <strong>Vé Chủ Phòng Đại Tiệc · 3.000đ / 32 tiếng</strong>
-                                    <p className="p-tiny">
-                                        Phòng thường tối đa 4 người — có Vé mở rộng lên tối đa <strong>8 người</strong>,
-                                        tự chỉnh số vòng &amp; giây đập nút suốt 32 tiếng (đã cộng bù giờ server nghỉ đêm).
-                                    </p>
-                                </div>
-                            ) : (
-                                <div className="kb-perk-card">
-                                    <strong>Cứu đói con sinh viên · Vương miện 30 ngày</strong>
-                                    <div className="kb-tip-choices">
-                                        {TIP_AMOUNTS.map((item) => (
-                                            <button
-                                                key={item.value}
-                                                type="button"
-                                                className={`pbtn pbtn--sm ${
-                                                    tipAmount === item.value ? "pbtn--secondary" : "pbtn--ghost"
-                                                }`}
-                                                onClick={() => setTipAmount(item.value)}
-                                            >
-                                                {item.label}
-                                            </button>
-                                        ))}
+                            <div className="kb-amount-presets" role="group" aria-label="Chọn nhanh số tiền ủng hộ">
+                                {QUICK_AMOUNTS.map((item) => {
+                                    const active = parsedAmount === item.value;
+                                    return (
+                                        <button
+                                            key={item.value}
+                                            type="button"
+                                            className={`kb-preset-chip${active ? " kb-preset-chip--active" : ""}${item.premium ? " kb-preset-chip--premium" : ""}`}
+                                            onClick={() => {
+                                                setAmountText(String(item.value));
+                                                setErrorMsg("");
+                                            }}
+                                        >
+                                            <strong>{item.label}</strong>
+                                            <span>{item.tag}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className={`kb-perk-card${qualifiesPremium ? " kb-perk-card--premium" : ""}`}>
+                            {benefit.valid ? (
+                                <>
+                                    <div className="kb-perk-card__headline">
+                                        <PixelIcon name="crown" size={16} />
+                                        <strong>
+                                            Quyền lợi nhận ngay: {benefit.displayDuration} Chủ Phòng VIP
+                                        </strong>
                                     </div>
-                                </div>
-                            )}
-
-                            <label className="p-label" htmlFor="qr-payer-name">
-                                Tên hiển thị vinh danh
-                            </label>
-                            <input
-                                id="qr-payer-name"
-                                className="p-input"
-                                type="text"
-                                maxLength={32}
-                                placeholder="Ví dụ: Mạnh Thường Quân KTX"
-                                value={payerName}
-                                onChange={(e) => setPayerName(e.target.value)}
-                            />
-
-                            <label className="p-label" htmlFor="qr-payer-msg">
-                                Lời nhắn dễ thương (tuỳ chọn)
-                            </label>
-                            <input
-                                id="qr-payer-msg"
-                                className="p-input"
-                                type="text"
-                                maxLength={120}
-                                placeholder="Ví dụ: Chúc chủ server qua môn không rớt!"
-                                value={message}
-                                onChange={(e) => setMessage(e.target.value)}
-                            />
-
-                            {errorMsg && (
-                                <p className="kb-inline-error" role="alert">
-                                    <PixelIcon name="warning" size={14} /> {errorMsg}
-                                </p>
-                            )}
-
-                            <button
-                                type="button"
-                                className="pbtn pbtn--primary pbtn--block"
-                                disabled={creating}
-                                onClick={() => void handleCreateOrder()}
-                            >
-                                <PixelIcon name="sparkles" size={16} />
-                                {creating
-                                    ? "Đang tạo mã VietQR..."
-                                    : `Lấy mã VietQR (${(orderType === "PARTY_PASS" ? 3000 : tipAmount).toLocaleString("vi-VN")}đ)`}
-                            </button>
-                        </div>
-                    )}
-
-                    {order && order.status === "PENDING" && (
-                        <div className="kb-qr-scan">
-                            <img
-                                src={order.qrUrl}
-                                alt={`Mã VietQR thanh toán ${order.amountVnd.toLocaleString("vi-VN")}đ`}
-                                width={230}
-                                height={230}
-                                className="kb-qr-img"
-                            />
-                            <div className="kb-qr-meta">
-                                <p>
-                                    <strong>Ngân hàng:</strong> {order.bankName} · {order.accountNumber}
-                                </p>
-                                <p>
-                                    <strong>Chủ TK:</strong> {order.accountName}
-                                </p>
-                                <p>
-                                    <strong>Số tiền:</strong> {order.amountVnd.toLocaleString("vi-VN")}đ
-                                </p>
-                                <p>
-                                    <strong>Nội dung CK:</strong>{" "}
-                                    <code className="kb-code-pill">{order.orderCode}</code>{" "}
-                                    <button
-                                        type="button"
-                                        className="pbtn pbtn--ghost pbtn--sm"
-                                        onClick={() => {
-                                            void navigator.clipboard?.writeText(order.orderCode).then(() => {
-                                                setCopiedOrderCode(true);
-                                                window.setTimeout(() => setCopiedOrderCode(false), 1800);
-                                            });
-                                        }}
-                                    >
-                                        {copiedOrderCode ? "Đã chép" : "Sao chép"}
-                                    </button>
-                                </p>
-                                <p>
-                                    <strong>Thời hạn QR:</strong> Hiệu lực 20 phút
-                                    {remainingSec !== null && (
-                                        <>
-                                            {" "}
-                                            (còn {String(Math.floor(remainingSec / 60)).padStart(2, "0")}:
-                                            {String(remainingSec % 60).padStart(2, "0")})
-                                        </>
+                                    <p className="p-tiny">
+                                        Quy đổi <strong>{pricePerDayVnd.toLocaleString("vi-VN")}đ = 1 ngày</strong> (đã cộng bù{" "}
+                                        <strong>+8h</strong> giờ server nghỉ đêm 01:00 – 07:00) → Mở phòng tối đa{" "}
+                                        <strong>{maxPlayers} người</strong>, tùy chỉnh số vòng &amp; giây đập nút!
+                                    </p>
+                                    {qualifiesPremium && (
+                                        <div className="kb-perk-premium-callout">
+                                            <PixelIcon name="sparkles" size={14} />
+                                            <span>
+                                                Mức <strong>👑 PREMIUM</strong>: Vinh danh Top 1 Bảng Vàng &amp; gắn huy hiệu PREMIUM vàng kim cực sang!
+                                            </span>
+                                        </div>
                                     )}
+                                </>
+                            ) : (
+                                <p className="p-tiny">
+                                    Nhập từ <strong>3.000đ</strong> trở lên để nhận tối thiểu <strong>1 ngày (+8h bù đêm)</strong> quyền Chủ Phòng VIP {maxPlayers} người!
                                 </p>
-                            </div>
-                            <p className="p-tiny p-muted" aria-live="polite">
-                                <PixelIcon name="clock" size={13} /> Hệ thống đang tự động kiểm tra chuyển khoản...
-                            </p>
-                        </div>
-                    )}
-
-                    {order && order.status === "PAID" && (
-                        <div className="kb-qr-celebrate">
-                            <div className="kb-pixel-confetti" aria-hidden="true">
-                                ★ 👑 ✨ 🍜 ★
-                            </div>
-                            <p>
-                                Cảm ơn <strong>{order.payerName}</strong> đã cứu chủ quán qua cơn đói! Quyền lợi
-                                đã tự kích hoạt trên trình duyệt này.
-                            </p>
-                            {order.passCode && (
-                                <div className="kb-pass-reveal">
-                                    <span>Mã Pass 6 ký tự của bạn:</span>
-                                    <strong className="kb-pass-code">{order.passCode}</strong>
-                                    <button
-                                        type="button"
-                                        className="pbtn pbtn--secondary pbtn--sm"
-                                        onClick={() => void handleCopyPass()}
-                                    >
-                                        <PixelIcon name="link" size={13} />
-                                        {copiedCode ? "Đã copy mã!" : "Copy mã dùng trên máy khác"}
-                                    </button>
-                                </div>
                             )}
-                            <button
-                                type="button"
-                                className="pbtn pbtn--primary pbtn--block"
-                                onClick={handleResetAndClose}
-                            >
-                                <PixelIcon name="check" size={15} />
-                                Quay lại bung lụa thôi!
-                            </button>
                         </div>
-                    )}
 
-                    {order && order.status === "EXPIRED" && (
-                        <div className="kb-state-box kb-state-box--error">
-                            <PixelIcon name="clock" size={24} />
-                            <p>Mã QR này đã hết hạn chờ 20 phút.</p>
+                        <label className="p-label" htmlFor="qr-payer-name">
+                            Tên hiển thị trên Bảng Vàng Top Donate
+                        </label>
+                        <input
+                            id="qr-payer-name"
+                            className="p-input"
+                            type="text"
+                            maxLength={32}
+                            placeholder="Ví dụ: Mạnh Thường Quân KTX"
+                            value={payerName}
+                            onChange={(e) => setPayerName(e.target.value)}
+                        />
+
+                        <label className="p-label" htmlFor="qr-payer-msg">
+                            Lời nhắn vinh danh (tuỳ chọn)
+                        </label>
+                        <input
+                            id="qr-payer-msg"
+                            className="p-input"
+                            type="text"
+                            maxLength={120}
+                            placeholder="Ví dụ: Chúc chủ server qua môn không rớt!"
+                            value={message}
+                            onChange={(e) => setMessage(e.target.value)}
+                        />
+
+                        {errorMsg && (
+                            <p className="kb-inline-error" role="alert">
+                                <PixelIcon name="warning" size={14} /> {errorMsg}
+                            </p>
+                        )}
+
+                        <button
+                            type="button"
+                            className="pbtn pbtn--primary pbtn--block"
+                            disabled={creating || !benefit.valid}
+                            onClick={() => void handleCreateOrder()}
+                        >
+                            <PixelIcon name="sparkles" size={16} />
+                            {creating
+                                ? "Đang tạo mã VietQR..."
+                                : benefit.valid
+                                    ? `Lấy mã VietQR (${parsedAmount.toLocaleString("vi-VN")}đ · ${benefit.displayDuration})`
+                                    : "Nhập tối thiểu 3.000đ"}
+                        </button>
+
+                        <button
+                            type="button"
+                            className="pbtn pbtn--ghost pbtn--block kb-poor-btn"
+                            onClick={onSkipPoor ?? handleResetAndClose}
+                        >
+                            😅 Thôi, tớ còn nghèo hơn
+                        </button>
+                    </div>
+                )}
+
+                {order && order.status === "PENDING" && (
+                    <div className="kb-qr-scan">
+                        <img
+                            src={order.qrUrl}
+                            alt={`Mã VietQR thanh toán ${order.amountVnd.toLocaleString("vi-VN")}đ`}
+                            width={240}
+                            height={240}
+                            className="kb-qr-img"
+                        />
+                        <div className="kb-qr-meta">
+                            <p>
+                                <strong>Ngân hàng:</strong> {order.bankName} · {order.accountNumber}
+                            </p>
+                            <p>
+                                <strong>Chủ TK:</strong> {order.accountName}
+                            </p>
+                            <p>
+                                <strong>Số tiền:</strong>{" "}
+                                <strong className="kb-qr-amount-highlight">
+                                    {order.amountVnd.toLocaleString("vi-VN")}đ
+                                </strong>{" "}
+                                ({orderBenefit.displayDuration} VIP)
+                            </p>
+                            <p>
+                                <strong>Nội dung CK (bắt buộc giữ nguyên):</strong>{" "}
+                                <code className="kb-code-pill">{order.orderCode}</code>{" "}
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--ghost pbtn--sm"
+                                    onClick={() => {
+                                        void navigator.clipboard?.writeText(order.orderCode).then(() => {
+                                            setCopiedOrderCode(true);
+                                            window.setTimeout(() => setCopiedOrderCode(false), 1800);
+                                        });
+                                    }}
+                                >
+                                    {copiedOrderCode ? "Đã chép" : "Sao chép"}
+                                </button>
+                            </p>
+                            <p>
+                                <strong>Thời hạn QR:</strong> Hiệu lực 20 phút
+                                {remainingSec !== null && (
+                                    <>
+                                        {" "}
+                                        (còn {String(Math.floor(remainingSec / 60)).padStart(2, "0")}:
+                                        {String(remainingSec % 60).padStart(2, "0")})
+                                    </>
+                                )}
+                            </p>
+                        </div>
+
+                        <div className="kb-qr-check-actions">
                             <button
                                 type="button"
                                 className="pbtn pbtn--secondary pbtn--sm"
-                                onClick={() => setOrder(null)}
+                                disabled={checkingNow}
+                                onClick={() => void handleManualCheck()}
                             >
-                                Tạo mã QR mới
+                                <PixelIcon name="refresh" size={14} />
+                                {checkingNow ? "Đang kiểm tra..." : "Tôi đã chuyển khoản · Kiểm tra ngay"}
+                            </button>
+                            <button
+                                type="button"
+                                className="pbtn pbtn--ghost pbtn--sm"
+                                onClick={() => {
+                                    storage.clearPendingOrderCode();
+                                    setOrder(null);
+                                    setCheckFeedback("");
+                                }}
+                            >
+                                Đổi số tiền khác
                             </button>
                         </div>
-                    )}
+
+                        {checkFeedback && (
+                            <p className="p-tiny kb-pass-feedback" role="status">
+                                {checkFeedback}
+                            </p>
+                        )}
+
+                        <p className="p-tiny p-muted" aria-live="polite">
+                            <PixelIcon name="clock" size={13} /> Hệ thống tự kiểm tra mỗi 2,5 giây và sẽ hiện ngay Mã Pass 6 ký tự khi tiền vào...
+                        </p>
+                    </div>
+                )}
+
+                {order && order.status === "PAID" && (
+                    <div className="kb-qr-celebrate">
+                        <div className="kb-pixel-confetti" aria-hidden="true">
+                            ★ 👑 ✨ 🍜 ★
+                        </div>
+                        <p>
+                            Cảm ơn <strong>{order.payerName}</strong> đã ủng hộ{" "}
+                            <strong>{order.amountVnd.toLocaleString("vi-VN")}đ</strong>! Bạn đã mở khóa{" "}
+                            <strong>{orderBenefit.displayDuration} quyền Chủ Phòng VIP ({maxPlayers} người)</strong>
+                            {order.passType === "PREMIUM" && " cùng danh hiệu 👑 PREMIUM cực sang"}!
+                        </p>
+                        {order.passCode && (
+                            <div className="kb-pass-reveal">
+                                <span>Mã Pass 6 ký tự của bạn (đã tự lưu trên máy này):</span>
+                                <strong className="kb-pass-code">{order.passCode}</strong>
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--secondary pbtn--sm"
+                                    onClick={() => void handleCopyPass()}
+                                >
+                                    <PixelIcon name="link" size={13} />
+                                    {copiedCode ? "Đã copy mã!" : "Copy mã dùng trên máy khác"}
+                                </button>
+                            </div>
+                        )}
+                        <button
+                            type="button"
+                            className="pbtn pbtn--primary pbtn--block"
+                            onClick={handleResetAndClose}
+                        >
+                            <PixelIcon name="check" size={15} />
+                            Quay lại bung lụa thôi!
+                        </button>
+                    </div>
+                )}
+
+                {order && order.status === "EXPIRED" && (
+                    <div className="kb-state-box kb-state-box--error">
+                        <PixelIcon name="clock" size={24} />
+                        <p>Mã QR này đã hết hạn chờ 20 phút.</p>
+                        <button
+                            type="button"
+                            className="pbtn pbtn--secondary pbtn--sm"
+                            onClick={() => {
+                                storage.clearPendingOrderCode();
+                                setOrder(null);
+                            }}
+                        >
+                            Tạo mã QR mới
+                        </button>
+                    </div>
+                )}
             </div>
         </Modal>
     );

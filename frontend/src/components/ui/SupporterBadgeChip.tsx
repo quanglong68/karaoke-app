@@ -9,11 +9,23 @@ export default function SupporterBadgeChip({ badge }: SupporterBadgeChipProps) {
         return null;
     }
 
+    if (badge === "PREMIUM") {
+        return (
+            <span
+                className="kb-badge-chip kb-badge-chip--premium"
+                title="Top Mạnh Thường Quân PREMIUM (Phòng 8 người VIP)"
+            >
+                <PixelIcon name="crown" size={11} />
+                PREMIUM
+            </span>
+        );
+    }
+
     if (badge === "VIP_HOST") {
         return (
             <span
                 className="kb-badge-chip kb-badge-chip--vip"
-                title="Chủ phòng Đại Tiệc VIP (Phòng 12 người)"
+                title="Chủ phòng Đại Tiệc VIP (Phòng 8 người)"
             >
                 <PixelIcon name="crown" size={11} />
                 VIP
