@@ -42,6 +42,12 @@ public class PaymentOrderEntity {
     @Column(name = "pass_code", length = 12)
     private String passCode;
 
+    @Column(name = "wallet_code", length = 12)
+    private String walletCode;
+
+    @Column(name = "coins_granted", nullable = false)
+    private int coinsGranted;
+
     @Column(name = "sepay_ref", length = 64)
     private String sepayRef;
 

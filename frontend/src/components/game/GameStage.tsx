@@ -5,6 +5,7 @@ import type { RankedUser } from "./Leaderboard";
 import GameOverlays from "./GameOverlays";
 import StageContent from "./StageContent";
 import StageFrame from "./StageFrame";
+import GiftStageOverlay, { type ActiveGiftEvent } from "../gift/GiftStageOverlay";
 
 interface GameStageProps {
     gameState: GameState;
@@ -29,6 +30,7 @@ interface GameStageProps {
     rankedPlayers: RankedUser[];
     muted?: boolean;
     lyricsStatus?: LyricsStatus;
+    giftEvents?: ActiveGiftEvent[];
 }
 
 export default function GameStage({
@@ -54,6 +56,7 @@ export default function GameStage({
     rankedPlayers,
     muted = false,
     lyricsStatus = "idle",
+    giftEvents = [],
 }: GameStageProps) {
     return (
         <StageFrame>
@@ -74,6 +77,7 @@ export default function GameStage({
                 muted={muted}
                 lyricsStatus={lyricsStatus}
             />
+            <GiftStageOverlay events={giftEvents} />
             <GameOverlays
                 gameState={gameState}
                 clickCount={clickCount}

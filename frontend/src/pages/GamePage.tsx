@@ -6,7 +6,15 @@ import type { GameState, MusicInfo } from "../types/game";
 import type { MessageType } from "../types/message";
 import { websocketService } from "../services/websocketService";
 import type { User } from "../types/user";
-import type { JoinRoomResponse, PerformanceResultPayload, GameSettings } from "../types/room";
+import type {
+    JoinRoomResponse,
+    PerformanceResultPayload,
+    GameSettings,
+    GiftBroadcast,
+    GiftCatalogResponse,
+    WalletState,
+} from "../types/room";
+import { giftService } from "../services/giftService";
 import { storage } from "../utils/storage";
 import { pausePreloadVideo, preloadVideo, waitForPreloadReady } from "../utils/videoPreload";
 import { roomService } from "../services/roomService";
@@ -27,6 +35,9 @@ import ChatPanel, { type ChatEntry } from "../components/game/ChatPanel";
 import GameControls from "../components/game/GameControls";
 import GameModals from "../components/game/GameModals";
 import EndGameModal from "../components/game/EndGameModal";
+import GiftRoomBar from "../components/gift/GiftRoomBar";
+import GiftShopModal from "../components/gift/GiftShopModal";
+import type { ActiveGiftEvent } from "../components/gift/GiftStageOverlay";
 import Toast from "../components/ui/Toast";
 
 function rankPlayers(players: User[]): RankedUser[] {
@@ -72,10 +83,37 @@ export default function GamePage() {
     const [playerList, setPlayerList] = useState<User[]>([]);
     const playerListRef = useRef<User[]>([]);
     const [endGameRanked, setEndGameRanked] = useState<RankedUser[] | null>(null);
+    const [wallet, setWallet] = useState<WalletState | null>(null);
+    const [giftCatalog, setGiftCatalog] = useState<GiftCatalogResponse | null>(null);
+    const [giftShopOpen, setGiftShopOpen] = useState(false);
+    const [giftShopTab, setGiftShopTab] = useState<"checkin" | "shop">("checkin");
+    const [giftEvents, setGiftEvents] = useState<ActiveGiftEvent[]>([]);
+    const giftTimersRef = useRef<Map<string, number>>(new Map());
 
     useEffect(() => {
         playerListRef.current = playerList;
     }, [playerList]);
+
+    useEffect(() => {
+        let active = true;
+        Promise.all([
+            giftService.getCatalog(),
+            giftService.initWallet(storage.getWalletCode(), storage.getUserName()),
+        ])
+            .then(([cat, wal]) => {
+                if (!active) return;
+                setGiftCatalog(cat);
+                storage.setWalletCode(wal.walletCode);
+                setWallet(wal);
+            })
+            .catch(() => undefined);
+        const timers = giftTimersRef.current;
+        return () => {
+            active = false;
+            timers.forEach((id) => window.clearTimeout(id));
+            timers.clear();
+        };
+    }, []);
 
     const [currentSongLyrics, setCurrentSongLyrics] = useState("");
     const pendingPerfCountdownRef = useRef<number | null>(null);
@@ -403,6 +441,43 @@ export default function GamePage() {
                     handleRtcSignal(message.content as RtcSignalPayload);
                 }
                 break;
+            case "GIFT":
+                if (message.content && typeof message.content === "object") {
+                    const payload = message.content as GiftBroadcast;
+                    playSound(payload.tier === "PREMIUM" ? "success.mp3" : "ting.mp3");
+                    const comboKey = `${payload.senderName}|${payload.giftId}|${payload.targetName}`;
+                    const durationMs = payload.effect === "super_stage" ? 4800 : 3400;
+                    const eventId = `${comboKey}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+                    setGiftEvents((prev) => {
+                        const existingIdx = prev.findIndex(
+                            (ev) =>
+                                ev.payload.senderName === payload.senderName &&
+                                ev.payload.giftId === payload.giftId &&
+                                ev.payload.targetName === payload.targetName
+                        );
+                        if (existingIdx >= 0) {
+                            const existing = prev[existingIdx];
+                            const oldTimer = giftTimersRef.current.get(existing.id);
+                            if (oldTimer) {
+                                window.clearTimeout(oldTimer);
+                                giftTimersRef.current.delete(existing.id);
+                            }
+                            const next = [...prev];
+                            next.splice(existingIdx, 1);
+                            next.push({ id: eventId, payload, combo: existing.combo + payload.quantity });
+                            return next.slice(-4);
+                        }
+                        return [...prev, { id: eventId, payload, combo: payload.quantity }].slice(-4);
+                    });
+
+                    const timerId = window.setTimeout(() => {
+                        setGiftEvents((prev) => prev.filter((ev) => ev.id !== eventId));
+                        giftTimersRef.current.delete(eventId);
+                    }, durationMs);
+                    giftTimersRef.current.set(eventId, timerId);
+                }
+                break;
         }
     }, [handleLobbyMessage, handleRemovedFromRoom, handleRtcSignal, handleScoreShowMessage, playSound, userId]);
 
@@ -621,17 +696,37 @@ export default function GamePage() {
                             noWinnerMessage={noWinnerMessage}
                             rankedPlayers={rankedPlayers}
                             lyricsStatus={lyricsStatus}
+                            giftEvents={giftEvents}
                         />
                     }
                     controls={
-                        <GameControls
-                            gameState={gameState}
-                            isHost={isHost}
-                            isReady={isReady}
-                            allReady={allReady}
-                            onStart={handleStartGame}
-                            onToggleReady={handleToggleReady}
-                        />
+                        <>
+                            <GameControls
+                                gameState={gameState}
+                                isHost={isHost}
+                                isReady={isReady}
+                                allReady={allReady}
+                                onStart={handleStartGame}
+                                onToggleReady={handleToggleReady}
+                            />
+                            {roomId && (
+                                <GiftRoomBar
+                                    roomId={roomId}
+                                    userId={userId}
+                                    userName={userName}
+                                    players={playerList}
+                                    activeSinger={winnerUser}
+                                    wallet={wallet}
+                                    catalog={giftCatalog}
+                                    onWalletChange={setWallet}
+                                    onOpenShop={(nextTab) => {
+                                        setGiftShopTab(nextTab);
+                                        setGiftShopOpen(true);
+                                    }}
+                                    onNotify={showToast}
+                                />
+                            )}
+                        </>
                     }
                     right={
                         <ChatPanel
@@ -670,13 +765,35 @@ export default function GamePage() {
                         roomId={roomId}
                         onReturnToReady={handleReturnFromEndGame}
                         onPassChanged={(code, type) => {
+                            const wCode = storage.getWalletCode();
+                            if (wCode) {
+                                void giftService.lookupWallet(wCode).then(setWallet).catch(() => undefined);
+                            }
                             showToast(
                                 "success",
                                 type === "PREMIUM"
-                                    ? `Đã mở khóa 👑 PREMIUM (${code})! Phòng VIP 8 người đã sẵn sàng!`
-                                    : `Đã mở khóa VIP Chủ Phòng (${code})!`,
+                                    ? `Đã mở khóa 👑 PREMIUM (${code})! Phòng VIP 8 người & MicXu đã sẵn sàng!`
+                                    : `Đã mở khóa VIP Chủ Phòng (${code}) & cộng MicXu vào Ví!`,
                             );
                         }}
+                    />
+                    <GiftShopModal
+                        open={giftShopOpen}
+                        initialTab={giftShopTab}
+                        playerName={userName}
+                        roomId={roomId}
+                        wallet={wallet}
+                        catalog={giftCatalog}
+                        onWalletChange={setWallet}
+                        onPassActivated={(code, type) => {
+                            showToast(
+                                "success",
+                                type === "PREMIUM"
+                                    ? `Đã mở khóa 👑 PREMIUM (${code}) & cộng MicXu!`
+                                    : `Đã nạp MicXu & mở khóa VIP (${code})!`,
+                            );
+                        }}
+                        onClose={() => setGiftShopOpen(false)}
                     />
                 </>
             }

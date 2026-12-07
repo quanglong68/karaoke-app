@@ -18,4 +18,5 @@ export type MessageType =
     | "RENAME"
     | "RTC_SIGNAL"
     | "USER_LYRICS"
-    | "RETURN_TO_LOBBY";
+    | "RETURN_TO_LOBBY"
+    | "GIFT";

@@ -151,7 +151,7 @@ describe("EndGameModal & Custom VietQR Donate Flow", () => {
         expect(screen.getByRole("button", { name: /Nhập tối thiểu 3\.000đ/i })).toBeDisabled();
 
         fireEvent.change(amountInput, { target: { value: "15000" } });
-        expect(screen.getByText(/5 ngày 8 giờ Chủ Phòng VIP/i)).toBeInTheDocument();
+        expect(screen.getByText(/5 ngày 8 giờ VIP \+ 🪙 150 MicXu/i)).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole("button", { name: /Lấy mã VietQR/i }));
 

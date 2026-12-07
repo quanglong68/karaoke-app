@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getApiErrorCode, getApiErrorMessage, roomService } from "../services/roomService";
-import type { RoomSummary } from "../types/room";
+import type { RoomSummary, GiftCatalogResponse, WalletState } from "../types/room";
+import { giftService } from "../services/giftService";
 import Toast from "../components/ui/Toast";
 import PixelIcon from "../components/ui/PixelIcon";
 import PixelAvatar from "../components/ui/PixelAvatar";
@@ -12,6 +13,7 @@ import { storage } from "../utils/storage";
 import { preloadVideo } from "../utils/videoPreload";
 import SoloChallengeModal from "../components/solo/SoloChallengeModal";
 import SupporterTipBox from "../components/support/SupporterTipBox";
+import GiftShopModal from "../components/gift/GiftShopModal";
 
 export default function LobbyPage() {
     const [roomName, setRoomName] = useState(() => storage.getRoomName());
@@ -26,6 +28,10 @@ export default function LobbyPage() {
     const [refreshTick, setRefreshTick] = useState(0);
     const [refreshing, setRefreshing] = useState(false);
     const [soloOpen, setSoloOpen] = useState(false);
+    const [giftShopOpen, setGiftShopOpen] = useState(false);
+    const [giftShopTab, setGiftShopTab] = useState<"checkin" | "shop">("checkin");
+    const [wallet, setWallet] = useState<WalletState | null>(null);
+    const [giftCatalog, setGiftCatalog] = useState<GiftCatalogResponse | null>(null);
     const [passCode, setPassCode] = useState(() => storage.getPassCode());
     const [passType, setPassType] = useState(() => storage.getPassType());
     const [customMaxRounds, setCustomMaxRounds] = useState(5);
@@ -47,6 +53,24 @@ export default function LobbyPage() {
         storage.setPendingRoomId(joinQuery);
         setPendingJoinRoomId(joinQuery);
     }, [joinQuery]);
+
+    useEffect(() => {
+        let active = true;
+        Promise.all([
+            giftService.getCatalog(),
+            giftService.initWallet(storage.getWalletCode(), storage.getUserName()),
+        ])
+            .then(([cat, wal]) => {
+                if (!active) return;
+                setGiftCatalog(cat);
+                storage.setWalletCode(wal.walletCode);
+                setWallet(wal);
+            })
+            .catch(() => undefined);
+        return () => {
+            active = false;
+        };
+    }, []);
 
     useEffect(() => {
         if (!pendingJoinRoomId || navigatingToInviteRef.current) return;
@@ -377,14 +401,82 @@ export default function LobbyPage() {
                 </div>
                 </section>
 
+                <section className="p-panel kb-lobby-wallet-card" aria-label="Ví MicXu, Điểm Danh Free và Cửa Hàng Quà">
+                    <div className="kb-lobby-wallet-card__info">
+                        <div className="kb-lobby-wallet-card__title">
+                            <PixelIcon name="gift" size={18} />
+                            <strong>Quà Tặng Sân Khấu &amp; Điểm Danh 7 Ngày</strong>
+                        </div>
+                        <div className="kb-lobby-wallet-card__stats">
+                            <span className="kb-coin-chip">
+                                <PixelIcon name="coin" size={13} />
+                                <strong>{(wallet?.coinBalance ?? 0).toLocaleString("vi-VN")}</strong> MicXu
+                            </span>
+                            <span className="p-chip p-chip--sage">
+                                🎁{" "}
+                                {wallet
+                                    ? Object.values(wallet.inventory).reduce((s, q) => s + Math.max(0, q), 0)
+                                    : 2}{" "}
+                                quà trong túi
+                            </span>
+                            <span className="p-chip">
+                                🔥 Chuỗi {wallet?.checkinStreak ?? 0}/7 ngày
+                            </span>
+                        </div>
+                    </div>
+                    <div className="kb-lobby-wallet-card__actions">
+                        <button
+                            type="button"
+                            className="pbtn pbtn--primary pbtn--sm kb-gift-checkin-btn"
+                            onClick={() => {
+                                setGiftShopTab("checkin");
+                                setGiftShopOpen(true);
+                            }}
+                        >
+                            <PixelIcon name="star" size={14} />
+                            {wallet?.checkedInToday ? "Xem lịch điểm danh" : "Điểm danh nhận Quà Free"}
+                            {wallet && !wallet.checkedInToday && <span className="kb-notif-dot" />}
+                        </button>
+                        <button
+                            type="button"
+                            className="pbtn pbtn--secondary pbtn--sm"
+                            onClick={() => {
+                                setGiftShopTab("shop");
+                                setGiftShopOpen(true);
+                            }}
+                        >
+                            <PixelIcon name="gift" size={14} />
+                            Cửa hàng Quà
+                        </button>
+                    </div>
+                </section>
+
                 <SupporterTipBox
                     playerName={userName}
                     onPassChanged={(code, type) => {
                         setPassCode(code);
                         setPassType(type);
+                        const wCode = storage.getWalletCode();
+                        if (wCode) {
+                            void giftService.lookupWallet(wCode).then(setWallet).catch(() => undefined);
+                        }
                     }}
                 />
             </div>
+
+            <GiftShopModal
+                open={giftShopOpen}
+                initialTab={giftShopTab}
+                playerName={userName}
+                wallet={wallet}
+                catalog={giftCatalog}
+                onWalletChange={setWallet}
+                onPassActivated={(code, type) => {
+                    setPassCode(code);
+                    setPassType(type);
+                }}
+                onClose={() => setGiftShopOpen(false)}
+            />
 
             <SoloChallengeModal
                 open={soloOpen}

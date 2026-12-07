@@ -105,6 +105,7 @@ export default function SupporterTipBox({
             storage.setPassCode(info.passCode);
             storage.setPassType(info.passType);
             if (info.expiresAt) storage.setPassExpiresAt(info.expiresAt);
+            if (info.walletCode) storage.setWalletCode(info.walletCode);
             setActivePassCode(info.passCode);
             setActivePassType(info.passType);
             setInputPass("");
@@ -171,9 +172,9 @@ export default function SupporterTipBox({
                 <div className="p-panel-body kb-support-body">
                     <p className="kb-support-story">
                         Một SV đỗ nghèo khỉ tự code &amp; gồng server 😅 Ủng hộ tùy tâm từ{" "}
-                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ</strong> — cứ{" "}
-                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ = 1 ngày</strong> quyền{" "}
-                        <strong>Chủ Phòng VIP ({maxPlayers} người + tùy chỉnh luật)</strong>, nạp càng nhiều ngày VIP càng dài!
+                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ</strong> — nhận{" "}
+                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ/ngày Chủ Phòng VIP ({maxPlayers} người)</strong>{" "}
+                        + <strong>🪙 10 MicXu/1.000đ</strong> mua quà tặng sân khấu!
                     </p>
 
                     {status === "loading" && (

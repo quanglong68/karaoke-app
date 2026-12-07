@@ -23,6 +23,27 @@ vi.mock("../services/supportService", () => ({
     },
 }));
 
+vi.mock("../services/giftService", () => ({
+    giftService: {
+        getCatalog: vi.fn().mockResolvedValue({ gifts: [], checkinSchedule: [], coinsPerThousandVnd: 10 }),
+        initWallet: vi.fn().mockResolvedValue({
+            walletCode: "TEST01",
+            displayName: "Ca sĩ Test",
+            coinBalance: 0,
+            totalCoinsEarned: 0,
+            totalGiftsSent: 0,
+            checkinStreak: 0,
+            checkedInToday: false,
+            nextCheckinDay: 1,
+            inventory: { rose: 2 },
+        }),
+        lookupWallet: vi.fn(),
+        checkin: vi.fn(),
+        buyGift: vi.fn(),
+        sendGift: vi.fn(),
+    },
+}));
+
 describe("LobbyPage Solo Challenge & Hũ Mì Tôm", () => {
     beforeEach(() => {
         vi.clearAllMocks();

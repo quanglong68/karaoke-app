@@ -25,6 +25,7 @@ export const supportService = {
         payerName: string;
         message?: string | null;
         roomId?: string | null;
+        walletCode?: string | null;
     }): Promise<SupportOrder> => {
         const response = await API.post("/api/support/orders", {
             orderType: payload.orderType ?? "DONATE",

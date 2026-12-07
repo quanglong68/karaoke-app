@@ -119,6 +119,8 @@ export interface SupportOrder {
   passType: "PREMIUM" | "PARTY_PASS" | "SUPPORTER_CROWN" | string | null;
   grantedDays?: number;
   grantedHours?: number;
+  grantedCoins?: number;
+  walletCode?: string | null;
   expiresAt: string;
   passExpiresAt: string | null;
 }
@@ -129,7 +131,83 @@ export interface SupporterPassInfo {
   passType: "PREMIUM" | "PARTY_PASS" | "SUPPORTER_CROWN" | string;
   ownerName: string;
   maxPlayers: number;
+  walletCode?: string | null;
   expiresAt: string | null;
+}
+
+export interface GiftItem {
+  id: string;
+  name: string;
+  emoji: string;
+  category: "FREE" | "VIP" | string;
+  tier: "FREE" | "VIP" | "PREMIUM" | string;
+  coinPrice: number;
+  effect: string;
+  description: string;
+  checkinReward: boolean;
+}
+
+export interface CheckinDayReward {
+  day: number;
+  giftId: string;
+  giftName: string;
+  giftEmoji: string;
+  giftQuantity: number;
+  bonusCoins: number;
+  milestone: boolean;
+}
+
+export interface GiftCatalogResponse {
+  gifts: GiftItem[];
+  checkinSchedule: CheckinDayReward[];
+  coinsPerThousandVnd: number;
+}
+
+export interface WalletState {
+  walletCode: string;
+  displayName: string;
+  coinBalance: number;
+  totalCoinsEarned: number;
+  totalGiftsSent: number;
+  checkinStreak: number;
+  checkedInToday: boolean;
+  nextCheckinDay: number;
+  inventory: Record<string, number>;
+}
+
+export interface CheckinResponse {
+  alreadyCheckedIn: boolean;
+  streakDay: number;
+  reward: CheckinDayReward;
+  wallet: WalletState;
+}
+
+export interface BuyGiftResponse {
+  giftId: string;
+  quantityBought: number;
+  coinsSpent: number;
+  wallet: WalletState;
+}
+
+export interface GiftBroadcast {
+  giftId: string;
+  giftName: string;
+  emoji: string;
+  effect: string;
+  tier: "FREE" | "VIP" | "PREMIUM" | string;
+  quantity: number;
+  senderUserId: string;
+  senderName: string;
+  targetUserId: string;
+  targetName: string;
+  usedFreeInventory: boolean;
+  coinsSpent: number;
+  sentAtEpochMillis: number;
+}
+
+export interface SendGiftResponse {
+  broadcast: GiftBroadcast;
+  wallet: WalletState;
 }
 
 export interface GameSettings {

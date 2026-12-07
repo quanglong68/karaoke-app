@@ -33,5 +33,10 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedMethods("GET", "POST", "OPTIONS")
                 .allowedHeaders("Content-Type", "X-Session-Token")
                 .allowCredentials(false);
+        registry.addMapping("/api/gifts/**")
+                .allowedOriginPatterns(allowedOrigins)
+                .allowedMethods("GET", "POST", "OPTIONS")
+                .allowedHeaders("Content-Type", "X-Session-Token")
+                .allowCredentials(false);
     }
 }

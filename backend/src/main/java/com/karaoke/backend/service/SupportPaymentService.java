@@ -76,7 +76,16 @@ public class SupportPaymentService {
             Integer amountVnd,
             String payerName,
             String message,
-            String roomId) {
+            String roomId,
+            String walletCode) {
+        public CreateSupportOrderRequest(
+                String orderType,
+                Integer amountVnd,
+                String payerName,
+                String message,
+                String roomId) {
+            this(orderType, amountVnd, payerName, message, roomId, null);
+        }
     }
 
     public record SupportOrderDto(
@@ -93,6 +102,8 @@ public class SupportPaymentService {
             String passType,
             int grantedDays,
             int grantedHours,
+            int grantedCoins,
+            String walletCode,
             OffsetDateTime expiresAt,
             OffsetDateTime passExpiresAt) {
     }
@@ -103,6 +114,7 @@ public class SupportPaymentService {
             String passType,
             String ownerName,
             int maxPlayers,
+            String walletCode,
             OffsetDateTime expiresAt) {
     }
 
@@ -123,18 +135,21 @@ public class SupportPaymentService {
     private final GameConfigService gameConfigService;
     private final SepayProperties sepayProperties;
     private final RoomService roomService;
+    private final GiftWalletService giftWalletService;
 
     public SupportPaymentService(
             PaymentOrderRepository paymentOrderRepository,
             SupporterPassRepository supporterPassRepository,
             GameConfigService gameConfigService,
             SepayProperties sepayProperties,
-            RoomService roomService) {
+            RoomService roomService,
+            GiftWalletService giftWalletService) {
         this.paymentOrderRepository = paymentOrderRepository;
         this.supporterPassRepository = supporterPassRepository;
         this.gameConfigService = gameConfigService;
         this.sepayProperties = sepayProperties;
         this.roomService = roomService;
+        this.giftWalletService = giftWalletService;
     }
 
     @Transactional(readOnly = true)
@@ -339,6 +354,9 @@ public class SupportPaymentService {
         String roomId = (request.roomId() != null && !request.roomId().isBlank())
                 ? sanitizeOptional(request.roomId(), 32)
                 : null;
+        String walletCode = (request.walletCode() != null && !request.walletCode().isBlank())
+                ? sanitizeOptional(request.walletCode().toUpperCase(Locale.ROOT), 12)
+                : null;
 
         OffsetDateTime now = OffsetDateTime.now();
         String prefix = "PARTY_PASS".equals(type) ? "KRKPASS" : ("TIP".equals(type) ? "KRKTIP" : "KRKDON");
@@ -351,6 +369,8 @@ public class SupportPaymentService {
         order.setPayerName(payerName);
         order.setMessage(message);
         order.setRoomId(roomId);
+        order.setWalletCode(walletCode);
+        order.setCoinsGranted(GiftCatalog.calculateDonateCoins(amount));
         order.setStatus("PENDING");
         order.setCreatedAt(now);
         order.setExpiresAt(now.plusMinutes(ORDER_EXPIRY_MINUTES));
@@ -376,7 +396,7 @@ public class SupportPaymentService {
     @Transactional(readOnly = true)
     public SupporterPassDto verifyPass(String passCode) {
         if (passCode == null || passCode.isBlank()) {
-            return new SupporterPassDto(false, "", "", "", 0, null);
+            return new SupporterPassDto(false, "", "", "", 0, null, null);
         }
         GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
         return supporterPassRepository.findByPassCodeIgnoreCaseAndExpiresAtAfter(passCode.trim(), OffsetDateTime.now())
@@ -386,9 +406,10 @@ public class SupportPaymentService {
                         p.getPassType(),
                         p.getOwnerName(),
                         isRoomHostPass(p.getPassType()) ? cfg.maxPlayers() : 0,
+                        p.getWalletCode(),
                         p.getExpiresAt()
                 ))
-                .orElseGet(() -> new SupporterPassDto(false, passCode.trim().toUpperCase(Locale.ROOT), "", "", 0, null));
+                .orElseGet(() -> new SupporterPassDto(false, passCode.trim().toUpperCase(Locale.ROOT), "", "", 0, null, null));
     }
 
     static Optional<String> extractOrderCode(String content, String description) {
@@ -453,7 +474,11 @@ public class SupportPaymentService {
         GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
         int grantedHours = calculateGrantedHours(effectiveAmount, cfg);
         int grantedDays = calculateGrantedDays(effectiveAmount, cfg);
+        int grantedCoins = GiftCatalog.calculateDonateCoins(effectiveAmount);
         OffsetDateTime passExpiresAt = now.plusHours(grantedHours);
+
+        String creditedWalletCode = giftWalletService.creditDonationCoins(
+                order.getWalletCode(), order.getPayerName(), grantedCoins);
 
         // Every donation >= 3k grants full Room Host VIP rights; >= 50k (or #1 donor) upgrades badge to PREMIUM!
         long currentTopAmount = currentHighestDonationVnd();
@@ -468,11 +493,14 @@ public class SupportPaymentService {
         pass.setOwnerName(order.getPayerName());
         pass.setAmountVnd(effectiveAmount);
         pass.setMessage(order.getMessage());
+        pass.setWalletCode(creditedWalletCode);
         pass.setCreatedAt(now);
         pass.setExpiresAt(passExpiresAt);
         supporterPassRepository.save(pass);
 
         order.setAmountVnd(effectiveAmount);
+        order.setWalletCode(creditedWalletCode);
+        order.setCoinsGranted(grantedCoins);
         order.setStatus("PAID");
         order.setPaidAt(now);
         order.setPassCode(passCode);
@@ -483,14 +511,16 @@ public class SupportPaymentService {
             upgradeActiveRoomLive(order.getRoomId(), cfg.maxPlayers(), isPremium ? "PREMIUM" : "VIP_HOST");
         }
 
-        log.info("Processed SePay support order {} ({}, {} VND -> {} days / {}h) -> pass {}",
-                order.getOrderCode(), passType, effectiveAmount, grantedDays, grantedHours, passCode);
+        log.info("Processed SePay support order {} ({}, {} VND -> {} days / {}h, +{} MicXu -> wallet {}) -> pass {}",
+                order.getOrderCode(), passType, effectiveAmount, grantedDays, grantedHours, grantedCoins, creditedWalletCode, passCode);
         return Map.of(
                 "success", true,
                 "passCode", passCode,
                 "passType", passType,
                 "grantedDays", grantedDays,
-                "grantedHours", grantedHours
+                "grantedHours", grantedHours,
+                "coinsGranted", grantedCoins,
+                "walletCode", creditedWalletCode
         );
     }
 
@@ -562,6 +592,9 @@ public class SupportPaymentService {
         GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
         int grantedDays = calculateGrantedDays(order.getAmountVnd(), cfg);
         int grantedHours = calculateGrantedHours(order.getAmountVnd(), cfg);
+        int grantedCoins = order.getCoinsGranted() > 0
+                ? order.getCoinsGranted()
+                : GiftCatalog.calculateDonateCoins(order.getAmountVnd());
         return new SupportOrderDto(
                 order.getOrderCode(),
                 order.getOrderType(),
@@ -576,6 +609,8 @@ public class SupportPaymentService {
                 pass != null ? pass.getPassType() : null,
                 grantedDays,
                 grantedHours,
+                grantedCoins,
+                order.getWalletCode(),
                 order.getExpiresAt(),
                 pass != null ? pass.getExpiresAt() : null
         );

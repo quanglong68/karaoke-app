@@ -32,6 +32,21 @@ const QUICK_AMOUNTS = [
     { value: 100000, label: "100k", tag: "33 ngày", premium: true },
 ];
 
+export function calculateDonateCoins(amountVnd: number): { coins: number; bonusPct: number } {
+    const safeAmount = Math.max(0, Math.floor(amountVnd));
+    if (safeAmount < MIN_DONATE_VND) {
+        return { coins: 0, bonusPct: 0 };
+    }
+    const base = Math.floor((safeAmount * 10) / 1000);
+    if (safeAmount >= 50000) {
+        return { coins: Math.round(base * 1.2), bonusPct: 20 };
+    }
+    if (safeAmount >= 20000) {
+        return { coins: Math.round(base * 1.1), bonusPct: 10 };
+    }
+    return { coins: Math.max(1, base), bonusPct: 0 };
+}
+
 export function calculateVipBenefit(amountVnd: number, pricePerDayVnd = 3000) {
     const safePrice = Math.max(MIN_DONATE_VND, pricePerDayVnd);
     const safeAmount = Math.max(0, Math.floor(amountVnd));
@@ -84,6 +99,7 @@ export default function VietQrSupportModal({
 
     const parsedAmount = parseVndInput(amountText);
     const benefit = calculateVipBenefit(parsedAmount, pricePerDayVnd);
+    const coinBenefit = calculateDonateCoins(parsedAmount);
     const qualifiesPremium = parsedAmount >= Math.max(PREMIUM_THRESHOLD_VND, topOneAmountVnd);
 
     const applyPaidOrder = useCallback(
@@ -94,6 +110,9 @@ export default function VietQrSupportModal({
                 storage.setPassType(updated.passType);
                 if (updated.passExpiresAt) {
                     storage.setPassExpiresAt(updated.passExpiresAt);
+                }
+                if (updated.walletCode) {
+                    storage.setWalletCode(updated.walletCode);
                 }
                 onPassActivated(updated.passCode, updated.passType, updated.passExpiresAt);
             } else if (updated.status === "EXPIRED") {
@@ -178,6 +197,7 @@ export default function VietQrSupportModal({
                 payerName: safeName,
                 message: message.trim() || null,
                 roomId: roomId || null,
+                walletCode: storage.getWalletCode() || null,
             });
             storage.setPendingOrderCode(created.orderCode);
             setOrder(created);
@@ -292,13 +312,13 @@ export default function VietQrSupportModal({
                                     <div className="kb-perk-card__headline">
                                         <PixelIcon name="crown" size={16} />
                                         <strong>
-                                            Quyền lợi nhận ngay: {benefit.displayDuration} Chủ Phòng VIP
+                                            Nhận ngay: {benefit.displayDuration} VIP + 🪙 {coinBenefit.coins.toLocaleString("vi-VN")} MicXu
+                                            {coinBenefit.bonusPct > 0 && ` (+${coinBenefit.bonusPct}%)`}
                                         </strong>
                                     </div>
                                     <p className="p-tiny">
-                                        Quy đổi <strong>{pricePerDayVnd.toLocaleString("vi-VN")}đ = 1 ngày</strong> (đã cộng bù{" "}
-                                        <strong>+8h</strong> giờ server nghỉ đêm 01:00 – 07:00) → Mở phòng tối đa{" "}
-                                        <strong>{maxPlayers} người</strong>, tùy chỉnh số vòng &amp; giây đập nút!
+                                        <strong>{pricePerDayVnd.toLocaleString("vi-VN")}đ = 1 ngày</strong> Chủ Phòng VIP ({maxPlayers} người + tùy chỉnh luật, đã bù <strong>+8h</strong> nghỉ đêm)
+                                        {" "}và <strong>tích Xu mua quà tặng sân khấu</strong> lưu vĩnh viễn trong Ví!
                                     </p>
                                     {qualifiesPremium && (
                                         <div className="kb-perk-premium-callout">
@@ -467,6 +487,11 @@ export default function VietQrSupportModal({
                             Cảm ơn <strong>{order.payerName}</strong> đã ủng hộ{" "}
                             <strong>{order.amountVnd.toLocaleString("vi-VN")}đ</strong>! Bạn đã mở khóa{" "}
                             <strong>{orderBenefit.displayDuration} quyền Chủ Phòng VIP ({maxPlayers} người)</strong>
+                            {typeof order.grantedCoins === "number" && order.grantedCoins > 0 && (
+                                <>
+                                    {" "}và nhận ngay <strong>🪙 +{order.grantedCoins.toLocaleString("vi-VN")} MicXu</strong> mua quà sân khấu
+                                </>
+                            )}
                             {order.passType === "PREMIUM" && " cùng danh hiệu 👑 PREMIUM cực sang"}!
                         </p>
                         {order.passCode && (
