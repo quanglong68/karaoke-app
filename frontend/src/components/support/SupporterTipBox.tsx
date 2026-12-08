@@ -328,7 +328,7 @@ export default function SupporterTipBox({
                                 }}
                             >
                                 <PixelIcon name="crown" size={16} />
-                                🎟️ Mua Vé Phòng · Nạp MicXu
+                                🎟️ Vé VIP · Nạp Xu
                             </button>
                         </div>
                         {onSkipDonate && (

@@ -536,24 +536,42 @@ export default function LobbyPage() {
                         <div className="p-panel-body kb-lobby-wallet-body">
                             {player ? (
                                 <>
-                                    <div className="kb-lobby-wallet-card__stats kb-lobby-wallet-card__stats--centered">
-                                        <span className="kb-coin-chip">
-                                            <PixelIcon name="coin" size={13} />
-                                            <strong>{player.coinBalance.toLocaleString("vi-VN")}</strong> MicXu
-                                        </span>
-                                        <span className="p-chip p-chip--sage">
-                                            🎁 {Object.values(player.inventory).reduce((s, q) => s + Math.max(0, q), 0)} quà
-                                        </span>
-                                        <span className="p-chip">
-                                            🔥 {player.checkinStreak}/7 ngày
-                                        </span>
-                                        {player.vipActive && (
-                                            <span className="p-chip p-chip--mustard">🎟️ VIP</span>
-                                        )}
+                                    <div className="kb-wallet-stat-grid">
+                                        <div className="kb-wallet-stat-tile kb-wallet-stat-tile--gold">
+                                            <span className="kb-wallet-stat-tile__val">
+                                                🪙 {player.coinBalance.toLocaleString("vi-VN")}
+                                            </span>
+                                            <span className="kb-wallet-stat-tile__lbl">MicXu</span>
+                                        </div>
+                                        <div className="kb-wallet-stat-tile">
+                                            <span className="kb-wallet-stat-tile__val">
+                                                🎁 {Object.values(player.inventory).reduce((s, q) => s + Math.max(0, q), 0)}
+                                            </span>
+                                            <span className="kb-wallet-stat-tile__lbl">Quà trong túi</span>
+                                        </div>
+                                        <div className="kb-wallet-stat-tile">
+                                            <span className="kb-wallet-stat-tile__val">
+                                                {player.vipActive ? "🎟️ VIP" : `🔥 ${player.checkinStreak}/7`}
+                                            </span>
+                                            <span className="kb-wallet-stat-tile__lbl">
+                                                {player.vipActive ? "Chủ phòng VIP" : "Chuỗi điểm danh"}
+                                            </span>
+                                        </div>
                                     </div>
-                                    <p className="p-tiny p-muted kb-center-text">
-                                        Điểm danh mỗi ngày để nhận quà miễn phí và tích MicXu đổi Vé Phòng VIP.
-                                    </p>
+                                    <div className="kb-streak-dots" aria-label={`Chuỗi điểm danh ${player.checkinStreak} trên 7 ngày`}>
+                                        {[1, 2, 3, 4, 5, 6, 7].map((day) => {
+                                            const done = day <= player.checkinStreak;
+                                            const isNext = !player.checkedInToday && day === player.nextCheckinDay;
+                                            return (
+                                                <span
+                                                    key={day}
+                                                    className={`kb-streak-dot${done ? " is-done" : ""}${isNext ? " is-next" : ""}`}
+                                                >
+                                                    {done ? "✓" : `N${day}`}
+                                                </span>
+                                            );
+                                        })}
+                                    </div>
                                     <div className="kb-lobby-wallet-card__actions kb-lobby-wallet-card__actions--grid">
                                         <button
                                             type="button"
@@ -564,7 +582,7 @@ export default function LobbyPage() {
                                             }}
                                         >
                                             <PixelIcon name="star" size={14} />
-                                            {player.checkedInToday ? "Lịch điểm danh" : "Điểm danh Quà Free"}
+                                            {player.checkedInToday ? "Điểm danh" : "Điểm danh"}
                                             {!player.checkedInToday && <span className="kb-notif-dot" />}
                                         </button>
                                         <button
@@ -587,15 +605,28 @@ export default function LobbyPage() {
                                             }}
                                         >
                                             <PixelIcon name="crown" size={14} />
-                                            Đổi Vé Phòng VIP
+                                            Vé VIP
                                         </button>
                                     </div>
                                 </>
                             ) : (
                                 <>
+                                    <div className="kb-wallet-stat-grid">
+                                        <div className="kb-wallet-stat-tile kb-wallet-stat-tile--gold">
+                                            <span className="kb-wallet-stat-tile__val">🎁</span>
+                                            <span className="kb-wallet-stat-tile__lbl">2 Hoa Hồng Free</span>
+                                        </div>
+                                        <div className="kb-wallet-stat-tile">
+                                            <span className="kb-wallet-stat-tile__val">🖼️</span>
+                                            <span className="kb-wallet-stat-tile__lbl">Đổi Avatar</span>
+                                        </div>
+                                        <div className="kb-wallet-stat-tile">
+                                            <span className="kb-wallet-stat-tile__val">👥</span>
+                                            <span className="kb-wallet-stat-tile__lbl">Kết bạn · Mời phòng</span>
+                                        </div>
+                                    </div>
                                     <p className="kb-guest-promo-text">
-                                        Tạo tài khoản miễn phí để nhận <strong>2 Hoa Hồng</strong>, đổi Avatar,
-                                        điểm danh tích <strong>MicXu</strong> và kết bạn mời vào phòng.
+                                        Điểm danh 7 ngày tích <strong>MicXu</strong> đổi Vé Phòng VIP miễn phí.
                                     </p>
                                     <div className="kb-lobby-wallet-card__actions kb-lobby-wallet-card__actions--centered">
                                         <button
@@ -604,7 +635,7 @@ export default function LobbyPage() {
                                             onClick={() => auth?.openAuthModal("register")}
                                         >
                                             <PixelIcon name="sparkles" size={14} />
-                                            Đăng ký nhận quà Free
+                                            Đăng ký ngay
                                         </button>
                                         <button
                                             type="button"

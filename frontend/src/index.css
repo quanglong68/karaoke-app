@@ -6686,8 +6686,77 @@ input[type="file"].p-input::file-selector-button {
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 14px;
-  padding: 20px 18px;
+  gap: 16px;
+  padding: 22px 20px;
+}
+
+.kb-wallet-stat-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kb-wallet-stat-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 8px;
+  border-radius: var(--radius);
+  background: var(--cream);
+  border: 2px solid var(--paper-3);
+}
+
+.kb-wallet-stat-tile--gold {
+  background: linear-gradient(135deg, #fff5cc, #ffe58f);
+  border-color: var(--ink);
+}
+
+.kb-wallet-stat-tile__val {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.kb-wallet-stat-tile__lbl {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.kb-streak-dots {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.kb-streak-dot {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--cream);
+  border: 2px solid var(--paper-3);
+  color: var(--ink-2);
+}
+
+.kb-streak-dot.is-done {
+  background: var(--sage-soft);
+  border-color: var(--sage-deep);
+  color: var(--sage-deep);
+}
+
+.kb-streak-dot.is-next {
+  background: var(--mustard-soft);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .kb-lobby-wallet-card__stats--centered {
