@@ -60,7 +60,7 @@ describe("EndGameModal & Custom VietQR Donate Flow", () => {
         });
     });
 
-    it("hiển thị Bảng Vinh Danh Top 1/2/3 khác màu, Top Donate PREMIUM 50k và nút Thôi tớ còn nghèo hơn", async () => {
+    it("hiển thị Bảng Vinh Danh Top 1/2/3 khác màu, Top Donate PREMIUM 50k và nút Để sau về phòng chờ", async () => {
         const onReturnToReady = vi.fn();
         render(
             <EndGameModal
@@ -86,7 +86,7 @@ describe("EndGameModal & Custom VietQR Donate Flow", () => {
         });
         expect(screen.getAllByText("PREMIUM").length).toBeGreaterThanOrEqual(2);
 
-        fireEvent.click(screen.getByRole("button", { name: /Thôi, tớ còn nghèo hơn/i }));
+        fireEvent.click(screen.getByRole("button", { name: /Để sau · Về màn hình sẵn sàng/i }));
         expect(onReturnToReady).toHaveBeenCalledTimes(1);
     });
 
@@ -144,15 +144,15 @@ describe("EndGameModal & Custom VietQR Donate Flow", () => {
             expect(screen.getByText("Minh Khôi")).toBeInTheDocument();
         });
 
-        fireEvent.click(screen.getByRole("button", { name: /Donate cho Dev cute/i }));
-        fireEvent.click(screen.getByRole("button", { name: /Bố thí cho Dev cute/i }));
+        fireEvent.click(screen.getByRole("button", { name: /Ủng hộ server \(0 Xu\)/i }));
+        fireEvent.click(screen.getByRole("button", { name: /Ủng hộ duy trì server/i }));
 
-        const amountInput = screen.getByLabelText(/Số tiền muốn donate/i);
+        const amountInput = screen.getByLabelText(/Số tiền ủng hộ/i);
         fireEvent.change(amountInput, { target: { value: "2000" } });
         expect(screen.getByRole("button", { name: /Nhập tối thiểu 3\.000đ/i })).toBeDisabled();
 
         fireEvent.change(amountInput, { target: { value: "15000" } });
-        expect(screen.getByText(/tiếp sức 15\.000đ cho Dev cute/i)).toBeInTheDocument();
+        expect(screen.getByText(/ủng hộ 15\.000đ duy trì server/i)).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole("button", { name: /Lấy mã VietQR/i }));
 

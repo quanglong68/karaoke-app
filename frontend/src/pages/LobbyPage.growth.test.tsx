@@ -161,7 +161,7 @@ describe("LobbyPage Solo Challenge & Hũ Mì Tôm", () => {
         );
 
         await waitFor(() => {
-            expect(screen.getByText(/Chưa lấy được số hũ mì tôm/i)).toBeInTheDocument();
+            expect(screen.getByText(/Chưa tải được dữ liệu quỹ duy trì server/i)).toBeInTheDocument();
         });
         expect(screen.getByRole("button", { name: /Tải lại/i })).toBeInTheDocument();
     });

@@ -27,7 +27,8 @@ export default function ServerSleepBanner() {
     const [preSleepDismissed, setPreSleepDismissed] = useState(false);
     const [modalDismissed, setModalDismissed] = useState(false);
 
-    const preSleepWarning = clock.hour === 0 && clock.minute >= 40;
+    // Nightly 01:00–07:00 auto-shutdown is paused (24/7 uptime); only surface maintenance modal when API is actually unreachable.
+    const preSleepWarning = false;
 
     const checkServerAwake = useCallback(async () => {
         if (import.meta.env.MODE === "test" || typeof fetch !== "function" || typeof window === "undefined") {
@@ -126,23 +127,22 @@ export default function ServerSleepBanner() {
                             />
                             <span className="p-chip p-chip--mustard">
                                 <PixelIcon name="clock" size={14} />
-                                Mở quán: 07:00 sáng – 01:00 đêm
+                                Tạm gián đoạn kết nối máy chủ
                             </span>
                         </div>
 
                         <h2 id="karaoke-maintenance-title" className="kb-sleep-modal__title">
-                            Máy chủ đang tạm dừng bảo trì
+                            Máy chủ đang tạm bảo trì hoặc khởi động lại
                         </h2>
 
                         <p className="kb-sleep-modal__desc">
-                            Máy chủ đang tạm dừng bảo trì nâng cấp hệ thống. Mong bạn thông cảm và quay trở lại hát cùng tụi mình lúc{" "}
-                            <strong>07:00 sáng</strong> nhé!
+                            Hệ thống đang cập nhật hoặc kết nối tạm gián đoạn. Vui lòng chờ vài giây rồi bấm kiểm tra kết nối lại nhé!
                         </p>
 
                         <p className="kb-sleep-modal__note">
                             <PixelIcon name="sparkles" size={14} />
                             <span>
-                                Vé Chủ Phòng 3k tự động cộng bù <strong>+8 tiếng (thành 32 tiếng)</strong> để không bị thiệt giờ nghỉ đêm nào nha.
+                                Toàn bộ tài khoản, MicXu và Vé Chủ Phòng VIP (32 tiếng/ngày) của bạn đều được lưu an toàn trên máy chủ.
                             </span>
                         </p>
 
@@ -179,7 +179,7 @@ export default function ServerSleepBanner() {
                 aria-label="Mở lại thông báo bảo trì máy chủ Karaoke"
             >
                 <PixelIcon name="clock" size={15} />
-                <span>Máy chủ tạm nghỉ · Hẹn 07:00 sáng</span>
+                <span>Máy chủ tạm gián đoạn · Nhấn để thử lại</span>
             </button>
         );
     }

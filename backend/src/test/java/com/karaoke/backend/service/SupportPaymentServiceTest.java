@@ -5,6 +5,7 @@ import com.karaoke.backend.exception.AppException;
 import com.karaoke.backend.model.RoomJoinResponse;
 import com.karaoke.backend.persistence.PaymentOrderRepository;
 import com.karaoke.backend.persistence.SupporterPassRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,18 +37,23 @@ class SupportPaymentServiceTest {
     @Autowired
     private SepayProperties sepayProperties;
 
+    @BeforeEach
+    void resetDatabase() {
+        supporterPassRepository.deleteAll();
+        paymentOrderRepository.deleteAll();
+    }
+
     @Test
     void partyPassWebhookIssues32HourPassAndUpgradesActiveRoom() {
         var zeroSummary = supportPaymentService.getSummary();
-        assertEquals(80_000L, zeroSummary.monthlyRaisedVnd(),
-                "Social proof baseline must equal exact sum of seeded Top 3 (50k + 20k + 10k = 80k)");
-        assertTrue(zeroSummary.sleepCompensationNote().contains("01:00 – 07:00"),
-                "Sleep compensation note must match frontend 01:00 – 07:00 schedule");
-        assertFalse(zeroSummary.topSupporters().isEmpty());
-        assertEquals(1, zeroSummary.topSupporters().get(0).rank());
-        assertTrue(zeroSummary.topSupporters().get(0).isPremium());
-        assertEquals("PREMIUM", zeroSummary.topSupporters().get(0).tier());
-        assertEquals(50_000L, zeroSummary.topSupporters().get(0).totalAmountVnd());
+        assertEquals(0L, zeroSummary.monthlyRaisedVnd(),
+                "Fresh database must start at 0đ with zero synthetic/fake donations");
+        assertTrue(zeroSummary.recentSupporters().isEmpty(),
+                "Fresh database must have no fake seeded highlights");
+        assertTrue(zeroSummary.topSupporters().isEmpty(),
+                "Fresh database must have no fake seeded donors");
+        assertTrue(zeroSummary.sleepCompensationNote().contains("32h"),
+                "Benefit note must mention total 32h pass validity");
 
         RoomJoinResponse hostJoined = roomService.createRoom("Phòng Đêm", "Long");
         String roomId = hostJoined.getRoom().roomId();
@@ -107,7 +113,7 @@ class SupportPaymentServiceTest {
         assertThrows(AppException.class, () -> supportPaymentService.createOrder(
                 new SupportPaymentService.CreateSupportOrderRequest("TIP", 500, "Bạn A", "Ủng hộ", null)));
 
-        // Guest "Bố thí cho Dev cute" (15,000đ, no account): gratitude record only, no shareable VIP room code
+        // Guest server support donation (15,000đ, no account): gratitude record only, no shareable VIP room code
         var midOrder = supportPaymentService.createOrder(
                 new SupportPaymentService.CreateSupportOrderRequest("DONATE", 15_000, "Bạn Mì Tôm", "Cứu đói", null));
         assertTrue(midOrder.orderCode().startsWith("KRKDON"));
@@ -146,10 +152,15 @@ class SupportPaymentServiceTest {
 
         var summary = supportPaymentService.getSummary();
         assertEquals(8, summary.partyPassMaxPlayers());
-        assertTrue(summary.recentSupporters().size() >= 3);
+        assertEquals(75_000L, summary.monthlyRaisedVnd(),
+                "Monthly raised total must match exact sum of real paid orders (15k + 60k = 75k)");
+        assertEquals(2, summary.recentSupporters().size());
+        assertEquals(2, summary.topSupporters().size());
         assertEquals("Đại Gia Karaoke", summary.topSupporters().get(0).ownerName());
         assertEquals(60_000L, summary.topSupporters().get(0).totalAmountVnd());
         assertTrue(summary.topSupporters().get(0).isPremium());
         assertEquals("PREMIUM", summary.topSupporters().get(0).tier());
+        assertEquals("Bạn Mì Tôm", summary.topSupporters().get(1).ownerName());
+        assertEquals(15_000L, summary.topSupporters().get(1).totalAmountVnd());
     }
 }

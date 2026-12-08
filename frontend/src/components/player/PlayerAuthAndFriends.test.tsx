@@ -68,7 +68,7 @@ describe("Player Account, Avatar & 2-Way Guest Friend Lock UI", () => {
         expect(container.querySelector(".kb-avatar__dot.is-online")).toBeTruthy();
     });
 
-    it("shows both required choices in GuestDonateGateModal (Register vs Dev Cute)", () => {
+    it("shows both required choices in GuestDonateGateModal (Register vs Server Support)", () => {
         const onRegister = vi.fn();
         const onDonateDev = vi.fn();
         render(
@@ -81,7 +81,7 @@ describe("Player Account, Avatar & 2-Way Guest Friend Lock UI", () => {
         );
 
         const regBtn = screen.getByRole("button", { name: /Đăng ký \/ Đăng nhập ngay/i });
-        const devBtn = screen.getByRole("button", { name: /Bố thí cho Dev cute/i });
+        const devBtn = screen.getByRole("button", { name: /Ủng hộ duy trì server/i });
         fireEvent.click(regBtn);
         fireEvent.click(devBtn);
         expect(onRegister).toHaveBeenCalledTimes(1);

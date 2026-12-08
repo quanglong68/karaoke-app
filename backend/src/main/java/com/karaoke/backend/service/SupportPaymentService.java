@@ -188,37 +188,22 @@ public class SupportPaymentService {
         GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
         OffsetDateTime monthStart = OffsetDateTime.now(VN_ZONE)
                 .withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withNano(0);
-        long realRaised = paymentOrderRepository.sumPaidAmountSince(monthStart);
-        long baseline = monthlySocialProofBaselineVnd();
-        long raised = baseline + realRaised;
+        long raised = paymentOrderRepository.sumPaidAmountSince(monthStart);
 
         List<SupporterPassEntity> realPasses = supporterPassRepository.findTop200ByOrderByCreatedAtDesc();
 
-        List<SupporterHighlightDto> recent = new ArrayList<>(
-                realPasses.stream()
-                        .limit(8)
-                        .map(p -> new SupporterHighlightDto(
-                                p.getOwnerName(),
-                                p.getPassType(),
-                                p.getAmountVnd(),
-                                p.getMessage(),
-                                p.getCreatedAt()
-                        ))
-                        .toList()
-        );
-        if (recent.size() < 3) {
-            List<SupporterHighlightDto> seedHighlights = List.of(
-                    new SupporterHighlightDto("Minh Khôi", "PREMIUM", 50_000, "Quẩy hết đêm, giữ server thật mượt nhé!", monthStart.plusDays(1).plusHours(10)),
-                    new SupporterHighlightDto("Hội Bách Khoa", "PARTY_PASS", 20_000, "Gồng server nha bro, phòng 8 người quá cháy!", monthStart.plusHours(14)),
-                    new SupporterHighlightDto("Thảo Nhi", "PARTY_PASS", 10_000, "Cứu chủ quán tô mì trứng + xúc xích!", monthStart.plusHours(9))
-            );
-            for (SupporterHighlightDto seed : seedHighlights) {
-                if (recent.size() >= 3) break;
-                recent.add(seed);
-            }
-        }
+        List<SupporterHighlightDto> recent = realPasses.stream()
+                .limit(8)
+                .map(p -> new SupporterHighlightDto(
+                        p.getOwnerName(),
+                        p.getPassType(),
+                        p.getAmountVnd(),
+                        p.getMessage(),
+                        p.getCreatedAt()
+                ))
+                .toList();
 
-        List<TopSupporterDto> topSupporters = buildTopSupporters(realPasses, monthStart);
+        List<TopSupporterDto> topSupporters = buildTopSupporters(realPasses);
         int pricePerDay = pricePerDayVnd(cfg);
 
         return new SupportSummaryDto(
@@ -232,7 +217,7 @@ public class SupportPaymentService {
                 sepayProperties.isConfigured(),
                 "Cứ " + String.format(Locale.US, "%,d", pricePerDay).replace(',', '.')
                         + "đ = 1 ngày Chủ Phòng VIP (" + cfg.maxPlayers()
-                        + " người + tự chỉnh luật), tự động cộng bù +8h nghỉ đêm 01:00 – 07:00!"
+                        + " người + tự chỉnh luật), tặng thêm +8h dự phòng (tổng 32h)."
         );
     }
 
@@ -242,20 +227,18 @@ public class SupportPaymentService {
         int donationCount;
         String latestMessage;
         OffsetDateTime latestAt;
-        boolean realDonor;
 
         DonorAggregate(String displayName, long totalAmountVnd, int donationCount,
-                String latestMessage, OffsetDateTime latestAt, boolean realDonor) {
+                String latestMessage, OffsetDateTime latestAt) {
             this.displayName = displayName;
             this.totalAmountVnd = totalAmountVnd;
             this.donationCount = donationCount;
             this.latestMessage = latestMessage;
             this.latestAt = latestAt;
-            this.realDonor = realDonor;
         }
     }
 
-    private List<TopSupporterDto> buildTopSupporters(List<SupporterPassEntity> realPasses, OffsetDateTime monthStart) {
+    private List<TopSupporterDto> buildTopSupporters(List<SupporterPassEntity> realPasses) {
         Map<String, DonorAggregate> byKey = new LinkedHashMap<>();
 
         for (SupporterPassEntity pass : realPasses) {
@@ -271,8 +254,7 @@ public class SupportPaymentService {
                         pass.getAmountVnd(),
                         1,
                         pass.getMessage(),
-                        pass.getCreatedAt(),
-                        true
+                        pass.getCreatedAt()
                 ));
             } else {
                 existing.totalAmountVnd += pass.getAmountVnd();
@@ -283,23 +265,10 @@ public class SupportPaymentService {
             }
         }
 
-        // Seed social-proof top donors (with #1 50,000đ PREMIUM VIP); real donors with equal/higher totals automatically take #1.
-        List<DonorAggregate> seeds = List.of(
-                new DonorAggregate("Minh Khôi", 50_000L, 1, "Quẩy hết đêm, giữ server thật mượt nhé!", monthStart.plusDays(1).plusHours(10), false),
-                new DonorAggregate("Hội Bách Khoa", 20_000L, 1, "Gồng server nha bro, phòng 8 người quá cháy!", monthStart.plusHours(14), false),
-                new DonorAggregate("Thảo Nhi", 10_000L, 1, "Cứu chủ quán tô mì trứng + xúc xích!", monthStart.plusHours(9), false)
-        );
-        for (DonorAggregate seed : seeds) {
-            String key = seed.displayName.toLowerCase(Locale.ROOT);
-            byKey.putIfAbsent(key, seed);
-        }
-
         List<DonorAggregate> sorted = new ArrayList<>(byKey.values());
         sorted.sort((a, b) -> {
             int cmpAmount = Long.compare(b.totalAmountVnd, a.totalAmountVnd);
             if (cmpAmount != 0) return cmpAmount;
-            int cmpReal = Boolean.compare(b.realDonor, a.realDonor);
-            if (cmpReal != 0) return cmpReal;
             if (a.latestAt != null && b.latestAt != null) {
                 return b.latestAt.compareTo(a.latestAt);
             }
@@ -325,10 +294,6 @@ public class SupportPaymentService {
             ));
         }
         return result;
-    }
-
-    private static long monthlySocialProofBaselineVnd() {
-        return 80_000L; // Khớp chính xác tổng Top 3 seed (50.000đ + 20.000đ + 10.000đ = 80.000đ)
     }
 
     public static int pricePerDayVnd(GameConfigService.PartyPassConfig cfg) {
@@ -545,7 +510,7 @@ public class SupportPaymentService {
         boolean isPremium = effectiveAmount >= PREMIUM_THRESHOLD_VND || donorCumulative >= currentTopAmount;
 
         // Authenticated accounts earn MicXu directly (buy VIP Room Passes with MicXu!) & PREMIUM badge if >= 50k.
-        // Guest "Bố thí cho Dev cute" grants gratitude leaderboard entry without issuing a shareable VIP room pass.
+        // Guest server support donation grants gratitude leaderboard entry without issuing a shareable VIP room pass.
         // Legacy PARTY_PASS / TIP / unbound wallet orders keep issuing a pass code for full backwards compatibility.
         String passType;
         if (hasAccount) {

@@ -127,7 +127,7 @@ export default function SoloGamePage() {
             })
             .catch(() => {
                 if (!active) return;
-                setLoadError("Không tải được phòng hát Solo lúc này (máy chủ có thể đang bảo trì khung 01:00 – 07:00 sáng hoặc tạm bận).");
+                setLoadError("Không tải được phòng hát Solo lúc này (máy chủ đang tạm bận hoặc kết nối gián đoạn).");
                 setLoadStatus("error");
             });
         return () => {

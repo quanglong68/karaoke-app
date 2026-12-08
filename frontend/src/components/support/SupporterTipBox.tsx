@@ -158,11 +158,11 @@ export default function SupporterTipBox({
         <>
             <section
                 className={`p-panel kb-support-box${isEndgame ? " kb-support-box--endgame" : ""}`}
-                aria-label="Hũ mì tôm cứu đói sinh viên chủ server"
+                aria-label="Quỹ duy trì máy chủ Karaoke Battle"
             >
                 <div className="p-panel-head">
                     <PixelIcon name="crown" size={16} />
-                    <span>Bảng Vàng Donate</span>
+                    <span>Quỹ Duy Trì Server</span>
                     {activePassCode && (
                         <span
                             className={`p-chip kb-active-pass-chip ${
@@ -182,19 +182,19 @@ export default function SupporterTipBox({
 
                 <div className="p-panel-body kb-support-body">
                     <p className="kb-support-story">
-                        <strong>Donate cho Dev</strong> (không nhận Xu) hoặc <strong>Nạp MicXu</strong> mua Quà &amp; Vé VIP (từ{" "}
+                        <strong>Ủng hộ server</strong> (0 Xu) hoặc <strong>Nạp MicXu</strong> mua Quà &amp; Vé Phòng VIP (từ{" "}
                         <strong>{pricePerDay.toLocaleString("vi-VN")}đ</strong>).
                     </p>
 
                     {status === "loading" && (
                         <div className="kb-progress-skeleton" aria-live="polite">
-                            Đang đếm gói mì tôm tháng này...
+                            Đang tải tiến độ quỹ duy trì tháng này...
                         </div>
                     )}
 
                     {status === "error" && (
                         <div className="kb-inline-error">
-                            <span>Chưa lấy được số hũ mì tôm (server có thể đang ngủ).</span>
+                            <span>Chưa tải được dữ liệu quỹ duy trì server lúc này.</span>
                             <button
                                 type="button"
                                 className="pbtn pbtn--ghost pbtn--sm"
@@ -213,7 +213,7 @@ export default function SupporterTipBox({
                         <div className="kb-jar-meter">
                             <div className="kb-jar-meter__labels">
                                 <span>
-                                    🍜 Hũ mì tháng này:{" "}
+                                    💝 Quỹ server tháng này:{" "}
                                     <strong>
                                         {raised.toLocaleString("vi-VN")}đ / {goal.toLocaleString("vi-VN")}đ
                                     </strong>
@@ -232,42 +232,48 @@ export default function SupporterTipBox({
                         </div>
                     )}
 
-                    {status === "ready" && topDonors.length > 0 && (
-                        <div className="kb-donor-board" aria-label="Bảng xếp hạng Top Donate">
+                    {status === "ready" && (
+                        <div className="kb-donor-board" aria-label="Bảng xếp hạng Top Ủng Hộ">
                             <div className="kb-donor-board__head">
                                 <PixelIcon name="trophy" size={14} />
                                 <span>Top Mạnh Thường Quân</span>
                                 <span className="kb-donor-board__hint">Top 1 nhận 👑 PREMIUM</span>
                             </div>
-                            <div className="kb-donor-list">
-                                {topDonors.slice(0, 3).map((donor) => {
-                                    const rankClass = donor.rank <= 3 ? ` kb-donor-row--${donor.rank}` : "";
-                                    return (
-                                        <div key={`${donor.rank}-${donor.ownerName}`} className={`kb-donor-row${rankClass}`}>
-                                            <span className={`kb-donor-rank kb-donor-rank--${Math.min(donor.rank, 3)}`}>
-                                                {donor.rank === 1 ? "👑" : `#${donor.rank}`}
-                                            </span>
-                                            <div className="kb-donor-info">
-                                                <div className="kb-donor-name-line">
-                                                    <strong className="kb-donor-name">{donor.ownerName}</strong>
-                                                    {donor.isPremium && (
-                                                        <span className="kb-badge-chip kb-badge-chip--premium">
-                                                            <PixelIcon name="crown" size={10} />
-                                                            PREMIUM
-                                                        </span>
+                            {topDonors.length > 0 ? (
+                                <div className="kb-donor-list">
+                                    {topDonors.slice(0, 3).map((donor) => {
+                                        const rankClass = donor.rank <= 3 ? ` kb-donor-row--${donor.rank}` : "";
+                                        return (
+                                            <div key={`${donor.rank}-${donor.ownerName}`} className={`kb-donor-row${rankClass}`}>
+                                                <span className={`kb-donor-rank kb-donor-rank--${Math.min(donor.rank, 3)}`}>
+                                                    {donor.rank === 1 ? "👑" : `#${donor.rank}`}
+                                                </span>
+                                                <div className="kb-donor-info">
+                                                    <div className="kb-donor-name-line">
+                                                        <strong className="kb-donor-name">{donor.ownerName}</strong>
+                                                        {donor.isPremium && (
+                                                            <span className="kb-badge-chip kb-badge-chip--premium">
+                                                                <PixelIcon name="crown" size={10} />
+                                                                PREMIUM
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {donor.message && (
+                                                        <span className="kb-donor-msg">“{donor.message}”</span>
                                                     )}
                                                 </div>
-                                                {donor.message && (
-                                                    <span className="kb-donor-msg">“{donor.message}”</span>
-                                                )}
+                                                <span className="kb-donor-amount">
+                                                    {donor.totalAmountVnd.toLocaleString("vi-VN")}đ
+                                                </span>
                                             </div>
-                                            <span className="kb-donor-amount">
-                                                {donor.totalAmountVnd.toLocaleString("vi-VN")}đ
-                                            </span>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <p className="p-tiny p-muted" style={{ margin: 0, textAlign: "center", padding: "6px 4px" }}>
+                                    Chưa có giao dịch ủng hộ nào tháng này — giao dịch thật đầu tiên sẽ hiển thị tự động sau khi xác nhận VietQR.
+                                </p>
+                            )}
                         </div>
                     )}
 
@@ -309,7 +315,7 @@ export default function SupporterTipBox({
                                 onClick={() => openDonateWithAmount(selectedAmount, "DONATE_DEV")}
                             >
                                 <PixelIcon name="heart" size={15} />
-                                💝 Donate cho Dev cute (0 Xu)
+                                💝 Ủng hộ server (0 Xu)
                             </button>
                             <button
                                 type="button"
@@ -333,7 +339,7 @@ export default function SupporterTipBox({
                                 className="pbtn pbtn--ghost pbtn--block kb-poor-btn"
                                 onClick={onSkipDonate}
                             >
-                                😅 Thôi, tớ còn nghèo hơn · Về màn hình sẵn sàng
+                                Để sau · Về màn hình sẵn sàng
                             </button>
                         )}
                     </div>

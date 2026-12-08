@@ -36,9 +36,9 @@ const TOPUP_PRESETS = [
 ];
 
 const DONATE_PRESETS = [
-    { value: 3000, label: "3k", tag: "Gói mì" },
-    { value: 10000, label: "10k", tag: "Tô phở" },
-    { value: 20000, label: "20k", tag: "Trà sữa" },
+    { value: 3000, label: "3k", tag: "Ủng hộ" },
+    { value: 10000, label: "10k", tag: "Cà phê" },
+    { value: 20000, label: "20k", tag: "Server" },
     { value: 50000, label: "50k", tag: "PREMIUM", premium: true },
     { value: 100000, label: "100k", tag: "Top 1 VIP", premium: true },
 ];
@@ -199,7 +199,7 @@ export default function VietQrSupportModal({
     const handleCreateOrder = async () => {
         if (creating) return;
         if (parsedAmount < MIN_DONATE_VND) {
-            setErrorMsg("Số tiền ủng hộ tối thiểu là 3.000đ (1 gói mì tôm) nha bạn ơi!");
+            setErrorMsg("Số tiền tối thiểu là 3.000đ.");
             return;
         }
         if (parsedAmount > MAX_DONATE_VND) {
@@ -280,7 +280,7 @@ export default function VietQrSupportModal({
                 order?.status === "PAID"
                     ? "🎉 Thanh toán thành công!"
                     : isDevDonateNoCoins
-                        ? "💝 Donate cho Dev cute"
+                        ? "💝 Ủng hộ duy trì server"
                         : "🪙 Nạp MicXu"
             }
             icon="crown"
@@ -307,13 +307,13 @@ export default function VietQrSupportModal({
                                     className={`kb-auth-tab${purpose === "DONATE_DEV" ? " is-active" : ""}`}
                                     onClick={() => setPurpose("DONATE_DEV")}
                                 >
-                                    💝 Donate Dev (không nhận Xu)
+                                    💝 Ủng hộ server (không nhận Xu)
                                 </button>
                             </div>
                         ) : (
                             <div className="kb-guest-donate-note">
                                 <span>
-                                    🥹 Chế độ <strong>Donate cho Dev cute</strong> (không nhận MicXu / vé phòng).
+                                    💝 Chế độ <strong>Ủng hộ duy trì server</strong> (không nhận MicXu / vé phòng).
                                 </span>
                                 {auth && (
                                     <button
@@ -337,7 +337,7 @@ export default function VietQrSupportModal({
                             <label className="p-label" htmlFor="qr-custom-amount">
                                 <PixelIcon name="star" size={14} />
                                 {isDevDonateNoCoins
-                                    ? "Số tiền muốn donate (tối thiểu 3.000đ)"
+                                    ? "Số tiền ủng hộ (tối thiểu 3.000đ)"
                                     : "Số tiền nạp MicXu (tối thiểu 3.000đ)"}
                             </label>
                             <div className="kb-amount-input-wrap">
@@ -385,12 +385,12 @@ export default function VietQrSupportModal({
                                         <div className="kb-perk-card__headline">
                                             <PixelIcon name="heart" size={16} />
                                             <strong>
-                                                💝 Cảm ơn bạn tiếp sức {parsedAmount.toLocaleString("vi-VN")}đ cho Dev cute (không nhận Xu)
+                                                💝 Cảm ơn bạn ủng hộ {parsedAmount.toLocaleString("vi-VN")}đ duy trì server (không nhận Xu)
                                             </strong>
                                         </div>
                                         <p className="p-tiny">
-                                            Tiền ủng hộ cộng thẳng vào <strong>Hũ Mì</strong> và vinh danh trên{" "}
-                                            <strong>Bảng Vàng Top Donate</strong> (mục này không cộng MicXu).
+                                            Khoản ủng hộ được cộng trực tiếp vào <strong>Quỹ duy trì server</strong> và vinh danh trên{" "}
+                                            <strong>Bảng Vàng Mạnh Thường Quân</strong> (không quy đổi thành MicXu).
                                         </p>
                                         {qualifiesPremium && (
                                             <div className="kb-perk-premium-callout">
@@ -452,7 +452,7 @@ export default function VietQrSupportModal({
                             className="p-input"
                             type="text"
                             maxLength={120}
-                            placeholder="VD: Chúc chủ server qua môn không rớt!"
+                            placeholder="VD: Chúc server chạy thật mượt!"
                             value={message}
                             onChange={(e) => setMessage(e.target.value)}
                         />
@@ -484,7 +484,7 @@ export default function VietQrSupportModal({
                             className="pbtn pbtn--ghost pbtn--block kb-poor-btn"
                             onClick={onSkipPoor ?? handleResetAndClose}
                         >
-                            😅 Thôi, tớ còn nghèo hơn
+                            Để sau · Quay lại
                         </button>
                     </div>
                 )}

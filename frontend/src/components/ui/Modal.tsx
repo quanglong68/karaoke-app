@@ -1,5 +1,6 @@
 import { useEffect, useId } from "react";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import PixelIcon from "./PixelIcon";
 import type { PixelIconName } from "./PixelIcon";
 
@@ -24,7 +25,7 @@ export default function Modal({ title, icon, wide = false, onClose, children, ac
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [onClose]);
 
-    return (
+    const content = (
         <div
             className="p-modal-scrim"
             onMouseDown={(event) => {
@@ -53,4 +54,10 @@ export default function Modal({ title, icon, wide = false, onClose, children, ac
             </div>
         </div>
     );
+
+    if (typeof document !== "undefined" && document.body) {
+        return createPortal(content, document.body);
+    }
+
+    return content;
 }

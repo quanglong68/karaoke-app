@@ -42,7 +42,7 @@ export default function GuestDonateGateModal({
                         className="pbtn pbtn--secondary pbtn--block"
                         onClick={onDonateDevAnyway}
                     >
-                        🥹 Bố thí cho Dev cute (không cần tài khoản)
+                        💝 Ủng hộ duy trì server (không cần tài khoản)
                     </button>
                 </div>
             </div>
