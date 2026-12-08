@@ -5245,7 +5245,7 @@ input[type="file"].p-input::file-selector-button {
 
 .kb-gift-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -6323,7 +6323,7 @@ input[type="file"].p-input::file-selector-button {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 210px;
 }
 
 .kb-friend-row__info {
@@ -6359,6 +6359,16 @@ input[type="file"].p-input::file-selector-button {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .kb-friend-row__actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 8px;
+    border-top: 1px dashed var(--paper-3);
+  }
 }
 
 .kb-search-row {
