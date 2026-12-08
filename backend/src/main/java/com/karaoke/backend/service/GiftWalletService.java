@@ -170,6 +170,41 @@ public class GiftWalletService {
     }
 
     @Transactional
+    public UserWalletEntity createBoundWallet(String displayName) {
+        return createFreshWallet(sanitizeName(displayName, "Ca sĩ ẩn danh"), true);
+    }
+
+    @Transactional
+    public void syncDisplayName(String walletCode, String displayName) {
+        if (walletCode == null || walletCode.isBlank()) return;
+        String safe = sanitizeName(displayName, "Ca sĩ ẩn danh");
+        walletRepository.findByWalletCodeIgnoreCase(walletCode.trim()).ifPresent(w -> {
+            if (!safe.equals(w.getDisplayName())) {
+                w.setDisplayName(safe);
+                w.setUpdatedAt(OffsetDateTime.now());
+                walletRepository.save(w);
+            }
+        });
+    }
+
+    @Transactional
+    public WalletStateDto deductCoins(String walletCode, int coins) {
+        if (coins <= 0) {
+            return lookupWallet(walletCode);
+        }
+        String clean = requireWalletCode(walletCode);
+        UserWalletEntity wallet = walletRepository.findByWalletCodeForUpdate(clean)
+                .orElseThrow(() -> AppException.notFound("WALLET_NOT_FOUND"));
+        if (wallet.getCoinBalance() < coins) {
+            throw AppException.badRequest("INSUFFICIENT_COINS");
+        }
+        wallet.setCoinBalance(wallet.getCoinBalance() - coins);
+        wallet.setUpdatedAt(OffsetDateTime.now());
+        walletRepository.save(wallet);
+        return toWalletDto(wallet);
+    }
+
+    @Transactional
     public String creditDonationCoins(String requestedWalletCode, String payerName, int coinsToCredit) {
         String safeName = sanitizeName(payerName, "Mạnh Thường Quân");
         String cleanCode = requestedWalletCode == null ? "" : requestedWalletCode.trim().toUpperCase(Locale.ROOT);

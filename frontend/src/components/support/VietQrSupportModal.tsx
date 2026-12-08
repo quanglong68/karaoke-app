@@ -1,13 +1,16 @@
+/* eslint-disable react-refresh/only-export-components */
 import { useCallback, useEffect, useState } from "react";
 import { supportService } from "../../services/supportService";
 import type { SupportOrder } from "../../types/room";
 import { storage } from "../../utils/storage";
+import { useOptionalPlayerAuth } from "../../context/PlayerAuthContext";
 import PixelIcon from "../ui/PixelIcon";
 import Modal from "../ui/Modal";
 
 interface VietQrSupportModalProps {
     open: boolean;
     initialAmountVnd?: number;
+    initialPurpose?: "DONATE_DEV" | "TOPUP_MICXU";
     pricePerDayVnd?: number;
     maxPlayers?: number;
     topOneAmountVnd?: number;
@@ -73,6 +76,7 @@ function parseVndInput(raw: string): number {
 export default function VietQrSupportModal({
     open,
     initialAmountVnd = 10000,
+    initialPurpose = "DONATE_DEV",
     pricePerDayVnd = 3000,
     maxPlayers = 8,
     topOneAmountVnd = 50000,
@@ -83,10 +87,15 @@ export default function VietQrSupportModal({
     onSkipPoor,
     onPassActivated,
 }: VietQrSupportModalProps) {
+    const auth = useOptionalPlayerAuth();
+    const player = auth?.player ?? null;
+    const [purpose, setPurpose] = useState<"DONATE_DEV" | "TOPUP_MICXU">(
+        player ? initialPurpose : "DONATE_DEV"
+    );
     const [amountText, setAmountText] = useState<string>(() =>
         String(Math.max(MIN_DONATE_VND, initialAmountVnd))
     );
-    const [payerName, setPayerName] = useState(defaultPayerName || "");
+    const [payerName, setPayerName] = useState(player?.displayName || defaultPayerName || "");
     const [message, setMessage] = useState("");
     const [creating, setCreating] = useState(false);
     const [checkingNow, setCheckingNow] = useState(false);
@@ -101,25 +110,31 @@ export default function VietQrSupportModal({
     const benefit = calculateVipBenefit(parsedAmount, pricePerDayVnd);
     const coinBenefit = calculateDonateCoins(parsedAmount);
     const qualifiesPremium = parsedAmount >= Math.max(PREMIUM_THRESHOLD_VND, topOneAmountVnd);
+    const isGuestDevOnly = !player && purpose === "DONATE_DEV";
 
     const applyPaidOrder = useCallback(
         (updated: SupportOrder) => {
-            if (updated.status === "PAID" && updated.passCode && updated.passType) {
+            if (updated.status === "PAID") {
                 storage.clearPendingOrderCode();
-                storage.setPassCode(updated.passCode);
-                storage.setPassType(updated.passType);
-                if (updated.passExpiresAt) {
-                    storage.setPassExpiresAt(updated.passExpiresAt);
+                if (updated.passCode && updated.passType) {
+                    storage.setPassCode(updated.passCode);
+                    storage.setPassType(updated.passType);
+                    if (updated.passExpiresAt) {
+                        storage.setPassExpiresAt(updated.passExpiresAt);
+                    }
                 }
                 if (updated.walletCode) {
                     storage.setWalletCode(updated.walletCode);
                 }
-                onPassActivated(updated.passCode, updated.passType, updated.passExpiresAt);
+                if (auth?.refreshProfile) {
+                    void auth.refreshProfile();
+                }
+                onPassActivated(updated.passCode || "", updated.passType || "SUPPORTER", updated.passExpiresAt);
             } else if (updated.status === "EXPIRED") {
                 storage.clearPendingOrderCode();
             }
         },
-        [onPassActivated]
+        [auth, onPassActivated]
     );
 
     useEffect(() => {
@@ -193,11 +208,12 @@ export default function VietQrSupportModal({
         try {
             const created = await supportService.createOrder({
                 orderType: "DONATE",
+                purpose: player ? purpose : "DONATE_DEV",
                 amountVnd: parsedAmount,
                 payerName: safeName,
                 message: message.trim() || null,
                 roomId: roomId || null,
-                walletCode: storage.getWalletCode() || null,
+                walletCode: player ? player.walletCode : null,
             });
             storage.setPendingOrderCode(created.orderCode);
             setOrder(created);
@@ -263,6 +279,50 @@ export default function VietQrSupportModal({
 
                 {!order && (
                     <div className="kb-qr-form">
+                        {player ? (
+                            <div className="kb-auth-tabs" role="tablist" aria-label="Chọn mục đích nạp">
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={purpose === "TOPUP_MICXU"}
+                                    className={`kb-auth-tab${purpose === "TOPUP_MICXU" ? " is-active" : ""}`}
+                                    onClick={() => setPurpose("TOPUP_MICXU")}
+                                >
+                                    🪙 Nạp MicXu · Đổi Vé Phòng
+                                </button>
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={purpose === "DONATE_DEV"}
+                                    className={`kb-auth-tab${purpose === "DONATE_DEV" ? " is-active" : ""}`}
+                                    onClick={() => setPurpose("DONATE_DEV")}
+                                >
+                                    💝 Donate cho Dev cute
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="kb-guest-donate-note">
+                                <span>
+                                    🥹 Bạn đang ở chế độ <strong>Bố thí cho Dev cute</strong> (không cần tài khoản, không cấp vé phòng).
+                                </span>
+                                {auth && (
+                                    <button
+                                        type="button"
+                                        className="pbtn pbtn--secondary pbtn--sm"
+                                        onClick={() => {
+                                            handleResetAndClose();
+                                            auth.openAuthModal(
+                                                "register",
+                                                "Đăng ký 10 giây để nạp MicXu tự cộng vào tài khoản & đổi Vé Phòng VIP!"
+                                            );
+                                        }}
+                                    >
+                                        Đăng ký nhận MicXu &amp; Vé Phòng
+                                    </button>
+                                )}
+                            </div>
+                        )}
+
                         <div className="p-field">
                             <label className="p-label" htmlFor="qr-custom-amount">
                                 <PixelIcon name="star" size={14} />
@@ -308,30 +368,47 @@ export default function VietQrSupportModal({
 
                         <div className={`kb-perk-card${qualifiesPremium ? " kb-perk-card--premium" : ""}`}>
                             {benefit.valid ? (
-                                <>
-                                    <div className="kb-perk-card__headline">
-                                        <PixelIcon name="crown" size={16} />
-                                        <strong>
-                                            Nhận ngay: {benefit.displayDuration} VIP + 🪙 {coinBenefit.coins.toLocaleString("vi-VN")} MicXu
-                                            {coinBenefit.bonusPct > 0 && ` (+${coinBenefit.bonusPct}%)`}
-                                        </strong>
-                                    </div>
-                                    <p className="p-tiny">
-                                        <strong>{pricePerDayVnd.toLocaleString("vi-VN")}đ = 1 ngày</strong> Chủ Phòng VIP ({maxPlayers} người + tùy chỉnh luật, đã bù <strong>+8h</strong> nghỉ đêm)
-                                        {" "}và <strong>tích Xu mua quà tặng sân khấu</strong> lưu vĩnh viễn trong Ví!
-                                    </p>
-                                    {qualifiesPremium && (
-                                        <div className="kb-perk-premium-callout">
-                                            <PixelIcon name="sparkles" size={14} />
-                                            <span>
-                                                Mức <strong>👑 PREMIUM</strong>: Vinh danh Top 1 Bảng Vàng &amp; gắn huy hiệu PREMIUM vàng kim cực sang!
-                                            </span>
+                                isGuestDevOnly ? (
+                                    <>
+                                        <div className="kb-perk-card__headline">
+                                            <PixelIcon name="heart" size={16} />
+                                            <strong>
+                                                💝 Cảm ơn bạn đã tiếp sức {parsedAmount.toLocaleString("vi-VN")}đ cho Dev cute!
+                                            </strong>
                                         </div>
-                                    )}
-                                </>
+                                        <p className="p-tiny">
+                                            Khoản ủng hộ này sẽ được <strong>vinh danh trên Bảng Vàng Top Donate</strong>.
+                                            Chế độ Khách không tích MicXu / không cấp mã phòng để tránh thất lạc.
+                                        </p>
+                                    </>
+                                ) : (
+                                    <>
+                                        <div className="kb-perk-card__headline">
+                                            <PixelIcon name="crown" size={16} />
+                                            <strong>
+                                                Nhận ngay: 🪙 +{coinBenefit.coins.toLocaleString("vi-VN")} MicXu
+                                                {coinBenefit.bonusPct > 0 && ` (+${coinBenefit.bonusPct}%)`}
+                                                {" · "}Đổi được {benefit.displayDuration} VIP
+                                            </strong>
+                                        </div>
+                                        <p className="p-tiny">
+                                            Xu tự động cộng thẳng vào tài khoản <strong>@{player?.username}</strong> — dùng để mua{" "}
+                                            <strong>Vé Phòng VIP ({maxPlayers} người, từ 30 Xu/ngày)</strong> hoặc{" "}
+                                            <strong>quà tặng sân khấu</strong>, tuyệt đối không sợ mất mã!
+                                        </p>
+                                        {qualifiesPremium && (
+                                            <div className="kb-perk-premium-callout">
+                                                <PixelIcon name="sparkles" size={14} />
+                                                <span>
+                                                    Mức <strong>👑 PREMIUM</strong>: Vinh danh Top 1 Bảng Vàng &amp; gắn huy hiệu PREMIUM vàng kim cực sang!
+                                                </span>
+                                            </div>
+                                        )}
+                                    </>
+                                )
                             ) : (
                                 <p className="p-tiny">
-                                    Nhập từ <strong>3.000đ</strong> trở lên để nhận tối thiểu <strong>1 ngày (+8h bù đêm)</strong> quyền Chủ Phòng VIP {maxPlayers} người!
+                                    Nhập từ <strong>3.000đ</strong> trở lên để ủng hộ hoặc nhận tối thiểu <strong>30 MicXu</strong> đổi Vé Phòng VIP!
                                 </p>
                             )}
                         </div>
@@ -473,7 +550,10 @@ export default function VietQrSupportModal({
                         )}
 
                         <p className="p-tiny p-muted" aria-live="polite">
-                            <PixelIcon name="clock" size={13} /> Hệ thống tự kiểm tra mỗi 2,5 giây và sẽ hiện ngay Mã Pass 6 ký tự khi tiền vào...
+                            <PixelIcon name="clock" size={13} />{" "}
+                            {order.guestDonation
+                                ? "Hệ thống tự kiểm tra mỗi 2,5 giây và vinh danh bạn ngay khi tiền vào..."
+                                : "Hệ thống tự kiểm tra mỗi 2,5 giây và cộng MicXu thẳng vào tài khoản của bạn khi tiền vào..."}
                         </p>
                     </div>
                 )}
@@ -485,14 +565,23 @@ export default function VietQrSupportModal({
                         </div>
                         <p>
                             Cảm ơn <strong>{order.payerName}</strong> đã ủng hộ{" "}
-                            <strong>{order.amountVnd.toLocaleString("vi-VN")}đ</strong>! Bạn đã mở khóa{" "}
-                            <strong>{orderBenefit.displayDuration} quyền Chủ Phòng VIP ({maxPlayers} người)</strong>
-                            {typeof order.grantedCoins === "number" && order.grantedCoins > 0 && (
+                            <strong>{order.amountVnd.toLocaleString("vi-VN")}đ</strong>!
+                            {order.guestDonation ? (
                                 <>
-                                    {" "}và nhận ngay <strong>🪙 +{order.grantedCoins.toLocaleString("vi-VN")} MicXu</strong> mua quà sân khấu
+                                    {" "}Tên bạn đã được <strong>vinh danh trên Bảng Vàng Top Donate</strong> — Dev cute biết ơn bạn vô cùng! 🥹
+                                </>
+                            ) : (
+                                <>
+                                    {typeof order.grantedCoins === "number" && order.grantedCoins > 0 && (
+                                        <>
+                                            {" "}Tài khoản của bạn đã nhận ngay{" "}
+                                            <strong>🪙 +{order.grantedCoins.toLocaleString("vi-VN")} MicXu</strong> — mở mục{" "}
+                                            <strong>Vé Phòng VIP</strong> hoặc <strong>Cửa hàng Quà</strong> để xài ngay nhé
+                                        </>
+                                    )}
+                                    {order.passType === "PREMIUM" && " cùng danh hiệu 👑 PREMIUM cực sang"}!
                                 </>
                             )}
-                            {order.passType === "PREMIUM" && " cùng danh hiệu 👑 PREMIUM cực sang"}!
                         </p>
                         {order.passCode && (
                             <div className="kb-pass-reveal">

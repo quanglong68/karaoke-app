@@ -3,8 +3,10 @@ package com.karaoke.backend.controller;
 import com.karaoke.backend.exception.AppException;
 import com.karaoke.backend.model.RoomJoinResponse;
 import com.karaoke.backend.model.RoomView;
+import com.karaoke.backend.persistence.PlayerAccountEntity;
 import com.karaoke.backend.service.ClientIpResolver;
 import com.karaoke.backend.service.GameService;
+import com.karaoke.backend.service.PlayerAuthService;
 import com.karaoke.backend.service.RateLimitService;
 import com.karaoke.backend.service.RoomService;
 import com.karaoke.backend.service.SessionService;
@@ -48,20 +50,28 @@ public class RoomController {
     private final RateLimitService rateLimitService;
     private final ClientIpResolver clientIpResolver;
     private final TurnCredentialService turnCredentialService;
+    private final PlayerAuthService playerAuthService;
 
     public RoomController(RoomService roomService, GameService gameService, RateLimitService rateLimitService,
             ClientIpResolver clientIpResolver) {
-        this(roomService, gameService, rateLimitService, clientIpResolver, new TurnCredentialService("", "", 43200));
+        this(roomService, gameService, rateLimitService, clientIpResolver, new TurnCredentialService("", "", 43200), null);
+    }
+
+    public RoomController(RoomService roomService, GameService gameService, RateLimitService rateLimitService,
+            ClientIpResolver clientIpResolver, TurnCredentialService turnCredentialService) {
+        this(roomService, gameService, rateLimitService, clientIpResolver, turnCredentialService, null);
     }
 
     @Autowired
     public RoomController(RoomService roomService, GameService gameService, RateLimitService rateLimitService,
-            ClientIpResolver clientIpResolver, TurnCredentialService turnCredentialService) {
+            ClientIpResolver clientIpResolver, TurnCredentialService turnCredentialService,
+            PlayerAuthService playerAuthService) {
         this.roomService = roomService;
         this.gameService = gameService;
         this.rateLimitService = rateLimitService;
         this.clientIpResolver = clientIpResolver;
         this.turnCredentialService = turnCredentialService;
+        this.playerAuthService = playerAuthService;
     }
 
     @GetMapping("/ice-servers")
@@ -71,18 +81,24 @@ public class RoomController {
     }
 
     @PostMapping("/create")
-    public RoomJoinResponse createRoom(@RequestBody(required = false) CreateRoomRequest body,
+    public RoomJoinResponse createRoom(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody(required = false) CreateRoomRequest body,
             HttpServletRequest request) {
         enforceRateLimit(request, "create", CREATE_LIMIT);
         if (body == null) {
             throw AppException.badRequest("INVALID_ROOM_REQUEST");
         }
+        PlayerAccountEntity account = playerAuthService == null
+                ? null
+                : playerAuthService.authenticateHeader(authHeader).orElse(null);
         RoomJoinResponse response = roomService.createRoom(
                 body.roomName(),
                 body.userName(),
                 body.passCode(),
                 body.customMaxRounds(),
-                body.customBuzzerSeconds());
+                body.customBuzzerSeconds(),
+                account);
         gameService.lobbyPhase(response.getRoom().roomId());
         return response;
     }
@@ -94,13 +110,18 @@ public class RoomController {
     }
 
     @PostMapping("/join")
-    public RoomJoinResponse joinRoom(@RequestBody(required = false) JoinRoomRequest body,
+    public RoomJoinResponse joinRoom(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody(required = false) JoinRoomRequest body,
             HttpServletRequest request) {
         enforceRateLimit(request, "join", JOIN_LIMIT);
         if (body == null) {
             throw AppException.badRequest("INVALID_ROOM_REQUEST");
         }
-        RoomJoinResponse response = roomService.joinRoom(body.roomId(), body.userName(), body.passCode());
+        PlayerAccountEntity account = playerAuthService == null
+                ? null
+                : playerAuthService.authenticateHeader(authHeader).orElse(null);
+        RoomJoinResponse response = roomService.joinRoom(body.roomId(), body.userName(), body.passCode(), account);
         gameService.lobbyPhase(body.roomId());
         return response;
     }

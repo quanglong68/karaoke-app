@@ -13,6 +13,7 @@ const SUPPORTER_PASS_EXPIRES_KEY = "karaokePassExpiresAt";
 const PENDING_ORDER_CODE_KEY = "karaokePendingOrderCode";
 const WALLET_CODE_KEY = "karaokeWalletCode";
 const PENDING_ROOM_ID_KEY = "karaokePendingRoomId";
+const PLAYER_TOKEN_KEY = "karaokePlayerToken";
 
 // Private mode / storage quota can make localStorage throw; the app must keep
 // working with in-memory defaults instead of crashing during render.
@@ -195,5 +196,19 @@ export const storage = {
     },
     clearPendingRoomId(): void {
         removeSession(PENDING_ROOM_ID_KEY);
+    },
+    getPlayerToken(): string {
+        return read(PLAYER_TOKEN_KEY) || "";
+    },
+    setPlayerToken(value: string): void {
+        const trimmed = value.trim();
+        if (trimmed) {
+            write(PLAYER_TOKEN_KEY, trimmed);
+        } else {
+            remove(PLAYER_TOKEN_KEY);
+        }
+    },
+    clearPlayerToken(): void {
+        remove(PLAYER_TOKEN_KEY);
     },
 };

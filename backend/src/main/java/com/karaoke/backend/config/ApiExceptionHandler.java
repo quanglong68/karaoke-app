@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestControllerAdvice
@@ -27,7 +28,39 @@ public class ApiExceptionHandler {
             Map.entry("ROOM_NAME_INVALID", "Tên phòng không hợp lệ."),
             Map.entry("USER_NAME_INVALID", "Tên người dùng không hợp lệ."),
             Map.entry("INVALID_ROOM_REQUEST", "Thông tin phòng không hợp lệ."),
+            Map.entry("VIP_ROOM_ALREADY_ACTIVE", "Bạn đang có 1 phòng VIP hoạt động. Hãy quay lại hoặc đóng phòng cũ trước khi mở phòng mới."),
             Map.entry("SESSION_INVALID", "Phiên đăng nhập không hợp lệ hoặc đã hết hạn."),
+            Map.entry("AUTH_REQUIRED", "Vui lòng đăng nhập tài khoản để sử dụng tính năng này."),
+            Map.entry("GUEST_NOT_ALLOWED", "Tài khoản khách không thể sử dụng tính năng kết bạn."),
+            Map.entry("INVALID_USERNAME", "Tên đăng nhập chỉ gồm 3–24 ký tự chữ thường, số, dấu gạch dưới hoặc dấu chấm."),
+            Map.entry("INVALID_EMAIL", "Địa chỉ email không hợp lệ."),
+            Map.entry("WEAK_PASSWORD", "Mật khẩu phải từ 6 ký tự trở lên (tối đa 72 ký tự)."),
+            Map.entry("USERNAME_TAKEN", "Tên đăng nhập này đã có người sử dụng."),
+            Map.entry("EMAIL_TAKEN", "Email này đã được đăng ký cho tài khoản khác."),
+            Map.entry("INVALID_GOOGLE_TOKEN", "Không xác thực được tài khoản Google. Vui lòng thử lại."),
+            Map.entry("GOOGLE_AUTH_NOT_CONFIGURED", "Đăng nhập Google chưa được cấu hình trên máy chủ."),
+            Map.entry("INVALID_CURRENT_PASSWORD", "Mật khẩu hiện tại không đúng."),
+            Map.entry("INVALID_PROFILE", "Thông tin hồ sơ không hợp lệ (tên hiển thị 1–32 ký tự, tiểu sử tối đa 120 ký tự)."),
+            Map.entry("INVALID_AVATAR_PRESET", "Mẫu avatar không hợp lệ."),
+            Map.entry("INVALID_IMAGE", "Vui lòng chọn ảnh định dạng JPG, PNG hoặc WebP hợp lệ."),
+            Map.entry("INVALID_VIP_PACKAGE", "Gói vé phòng VIP không hợp lệ."),
+            Map.entry("INSUFFICIENT_COINS", "Số dư MicXu không đủ. Hãy điểm danh hoặc nạp thêm MicXu nhé!"),
+            Map.entry("WALLET_NOT_FOUND", "Không tìm thấy ví MicXu."),
+            Map.entry("GIFT_NOT_FOUND", "Không tìm thấy món quà."),
+            Map.entry("INVALID_GIFT_QUANTITY", "Số lượng quà không hợp lệ."),
+            Map.entry("ROOM_ID_REQUIRED", "Thiếu mã phòng."),
+            Map.entry("SEARCH_QUERY_TOO_SHORT", "Nhập tối thiểu 2 ký tự để tìm kiếm bạn bè."),
+            Map.entry("PLAYER_NOT_FOUND", "Không tìm thấy tài khoản người chơi này."),
+            Map.entry("CANNOT_FRIEND_SELF", "Bạn không thể tự kết bạn với chính mình."),
+            Map.entry("CANNOT_BLOCK_SELF", "Bạn không thể tự chặn chính mình."),
+            Map.entry("PLAYER_BLOCKED", "Không thể thực hiện thao tác do tài khoản đã bị chặn."),
+            Map.entry("ALREADY_FRIENDS", "Hai bạn đã là bạn bè rồi."),
+            Map.entry("REQUEST_EXISTS", "Lời mời kết bạn đã tồn tại."),
+            Map.entry("REQUEST_NOT_FOUND", "Không tìm thấy lời mời kết bạn."),
+            Map.entry("FRIENDSHIP_NOT_FOUND", "Không tìm thấy quan hệ bạn bè."),
+            Map.entry("BLOCK_NOT_FOUND", "Người chơi này không nằm trong danh sách chặn."),
+            Map.entry("NOT_FRIENDS", "Chỉ có thể mời người đã kết bạn vào phòng."),
+            Map.entry("FORBIDDEN", "Bạn không có quyền thực hiện thao tác này."),
             Map.entry("ADMIN_UNAUTHORIZED", "Bạn cần đăng nhập quản trị."),
             Map.entry("ADMIN_FORBIDDEN", "Bạn không có quyền quản trị."),
             Map.entry("INVALID_CREDENTIALS", "Tên đăng nhập hoặc mật khẩu không đúng."),
@@ -57,7 +90,7 @@ public class ApiExceptionHandler {
             Map.entry("UPLOAD_BUSY", "Hệ thống đang xử lý một file khác, vui lòng thử lại."),
             Map.entry("UPLOAD_CANCELLED", "Đã huỷ tải lên."),
             Map.entry("INVALID_UPLOAD", "File hoặc thông tin bài hát không hợp lệ."),
-            Map.entry("FILE_TOO_LARGE", "File quá lớn, vui lòng chọn file nhỏ hơn."),
+            Map.entry("FILE_TOO_LARGE", "File quá lớn, vui lòng chọn file nhỏ hơn (tối đa 2MB cho ảnh đại diện)."),
             Map.entry("PAYLOAD_TOO_LARGE", "Yêu cầu vượt quá kích thước cho phép."),
             Map.entry("ROOM_CAPACITY_REACHED", "Hệ thống đang đạt giới hạn số phòng hoạt động, vui lòng thử lại sau."),
             Map.entry("RATE_LIMITED", "Bạn thao tác quá nhanh, vui lòng thử lại sau."),
@@ -74,7 +107,11 @@ public class ApiExceptionHandler {
         if (exception.getRetryAfterSeconds() != null) {
             builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(exception.getRetryAfterSeconds()));
         }
-        return builder.body(error(exception.getCode()));
+        Map<String, String> body = new LinkedHashMap<>(error(exception.getCode()));
+        if (!exception.getMeta().isEmpty()) {
+            body.putAll(exception.getMeta());
+        }
+        return builder.body(body);
     }
 
     @ExceptionHandler(ResponseStatusException.class)

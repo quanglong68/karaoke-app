@@ -26,8 +26,10 @@ import java.util.Locale;
 public class RequestBodyLimitFilter extends OncePerRequestFilter {
 
     static final long MAX_API_BODY_BYTES = 256L * 1024L;
+    static final long MAX_AVATAR_BODY_BYTES = 2_600_000L; // 2 MB image + multipart overhead
     private static final String UPLOAD_PATH = "/api/admin/upload-song";
     private static final String DRAFT_UPLOAD_PATH = "/api/admin/song-drafts/upload-source";
+    private static final String AVATAR_UPLOAD_PATH = "/api/auth/avatar";
     private static final java.util.regex.Pattern DRAFT_ANALYZE_PATH_PATTERN =
             java.util.regex.Pattern.compile("^/api/admin/song-drafts/[0-9a-fA-F-]{36}/analyze$");
     private static final String PAYLOAD_TOO_LARGE_BODY =
@@ -67,19 +69,34 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        if (request.getContentLengthLong() > MAX_API_BODY_BYTES) {
+        long limitBytes = resolveLimitBytes(request);
+        if (request.getContentLengthLong() > limitBytes) {
             SecurityFilterSupport.writeJsonError(
                     response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, PAYLOAD_TOO_LARGE_BODY);
             return;
         }
         try {
-            filterChain.doFilter(new BoundedBodyHttpServletRequest(request, MAX_API_BODY_BYTES), response);
+            filterChain.doFilter(new BoundedBodyHttpServletRequest(request, limitBytes), response);
         } catch (BodyTooLargeException exception) {
             if (!response.isCommitted()) {
                 SecurityFilterSupport.writeJsonError(
                         response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, PAYLOAD_TOO_LARGE_BODY);
             }
         }
+    }
+
+    private long resolveLimitBytes(HttpServletRequest request) {
+        String path = SecurityFilterSupport.requestPath(request);
+        String contentType = request.getContentType();
+        String auth = request.getHeader("Authorization");
+        boolean isAvatarUpload = HttpMethod.POST.matches(request.getMethod())
+                && AVATAR_UPLOAD_PATH.equals(path)
+                && contentType != null
+                && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/form-data")
+                && auth != null
+                && auth.startsWith("Bearer ")
+                && auth.length() >= 40;
+        return isAvatarUpload ? MAX_AVATAR_BODY_BYTES : MAX_API_BODY_BYTES;
     }
 
     private static final class BoundedBodyHttpServletRequest extends HttpServletRequestWrapper {

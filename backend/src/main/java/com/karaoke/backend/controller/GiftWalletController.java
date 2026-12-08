@@ -1,10 +1,13 @@
 package com.karaoke.backend.controller;
 
 import com.karaoke.backend.exception.AppException;
+import com.karaoke.backend.persistence.PlayerAccountEntity;
 import com.karaoke.backend.service.ClientIpResolver;
 import com.karaoke.backend.service.GiftWalletService;
+import com.karaoke.backend.service.PlayerAuthService;
 import com.karaoke.backend.service.RateLimitService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -17,6 +20,7 @@ public class GiftWalletController {
     private static final long WINDOW_MILLIS = 60_000L;
 
     private final GiftWalletService giftWalletService;
+    private final PlayerAuthService playerAuthService;
     private final RateLimitService rateLimitService;
     private final ClientIpResolver clientIpResolver;
 
@@ -24,7 +28,17 @@ public class GiftWalletController {
             GiftWalletService giftWalletService,
             RateLimitService rateLimitService,
             ClientIpResolver clientIpResolver) {
+        this(giftWalletService, null, rateLimitService, clientIpResolver);
+    }
+
+    @Autowired
+    public GiftWalletController(
+            GiftWalletService giftWalletService,
+            PlayerAuthService playerAuthService,
+            RateLimitService rateLimitService,
+            ClientIpResolver clientIpResolver) {
         this.giftWalletService = giftWalletService;
+        this.playerAuthService = playerAuthService;
         this.rateLimitService = rateLimitService;
         this.clientIpResolver = clientIpResolver;
     }
@@ -37,42 +51,76 @@ public class GiftWalletController {
 
     @PostMapping("/wallet/init")
     public GiftWalletService.WalletStateDto initWallet(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestBody(required = false) GiftWalletService.WalletInitRequest body,
             HttpServletRequest request) {
         enforceRateLimit(request, "gifts-wallet-init", ACTION_LIMIT);
-        return giftWalletService.initOrGetWallet(body);
+        PlayerAccountEntity player = requireAuthenticatedPlayer(authHeader);
+        return giftWalletService.lookupWallet(player.getWalletCode());
     }
 
     @GetMapping("/wallet/{walletCode}")
     public GiftWalletService.WalletStateDto lookupWallet(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @PathVariable String walletCode,
             HttpServletRequest request) {
         enforceRateLimit(request, "gifts-wallet-lookup", READ_LIMIT);
-        return giftWalletService.lookupWallet(walletCode);
+        PlayerAccountEntity player = requireAuthenticatedPlayer(authHeader);
+        return giftWalletService.lookupWallet(player.getWalletCode());
     }
 
     @PostMapping("/checkin")
     public GiftWalletService.CheckinResponseDto checkin(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestBody(required = false) GiftWalletService.CheckinRequest body,
             HttpServletRequest request) {
         enforceRateLimit(request, "gifts-checkin", CHECKIN_LIMIT);
-        return giftWalletService.dailyCheckin(body);
+        PlayerAccountEntity player = requireAuthenticatedPlayer(authHeader);
+        return giftWalletService.dailyCheckin(
+                new GiftWalletService.CheckinRequest(player.getWalletCode(), player.getDisplayName()));
     }
 
     @PostMapping("/buy")
     public GiftWalletService.BuyGiftResponseDto buyGift(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestBody(required = false) GiftWalletService.BuyGiftRequest body,
             HttpServletRequest request) {
         enforceRateLimit(request, "gifts-buy", ACTION_LIMIT);
-        return giftWalletService.buyGift(body);
+        PlayerAccountEntity player = requireAuthenticatedPlayer(authHeader);
+        if (body == null) {
+            throw AppException.badRequest("GIFT_NOT_FOUND");
+        }
+        return giftWalletService.buyGift(
+                new GiftWalletService.BuyGiftRequest(player.getWalletCode(), body.giftId(), body.quantity()));
     }
 
     @PostMapping("/send")
     public GiftWalletService.SendGiftResponseDto sendGift(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestBody(required = false) GiftWalletService.SendGiftRequest body,
             HttpServletRequest request) {
         enforceRateLimit(request, "gifts-send", ACTION_LIMIT);
-        return giftWalletService.sendGift(body);
+        PlayerAccountEntity player = requireAuthenticatedPlayer(authHeader);
+        if (body == null) {
+            throw AppException.badRequest("GIFT_NOT_FOUND");
+        }
+        return giftWalletService.sendGift(new GiftWalletService.SendGiftRequest(
+                player.getWalletCode(),
+                body.roomId(),
+                body.senderUserId(),
+                player.getDisplayName(),
+                body.targetUserId(),
+                body.targetName(),
+                body.giftId(),
+                body.quantity()
+        ));
+    }
+
+    private PlayerAccountEntity requireAuthenticatedPlayer(String authHeader) {
+        if (playerAuthService == null) {
+            throw AppException.unauthorized("AUTH_REQUIRED");
+        }
+        return playerAuthService.requirePlayer(authHeader);
     }
 
     private void enforceRateLimit(HttpServletRequest request, String action, int limit) {

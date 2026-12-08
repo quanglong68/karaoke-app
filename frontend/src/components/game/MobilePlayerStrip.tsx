@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { RankedUser } from "./Leaderboard";
-import PixelAvatar from "../ui/PixelAvatar";
+import PlayerAvatar from "../player/PlayerAvatar";
 import PixelIcon from "../ui/PixelIcon";
 import SupporterBadgeChip from "../ui/SupporterBadgeChip";
 
@@ -17,7 +17,7 @@ function MobilePlayerStrip({ rankedPlayers, userId }: MobilePlayerStripProps) {
                     key={user.userId}
                     className={`mobile-player${user.userId === userId ? " is-me" : ""}${user.isHost ? " is-host" : ""}`}
                 >
-                    <PixelAvatar seed={user.userId} size={20} />
+                    <PlayerAvatar avatarUrl={user.avatarUrl} seed={user.accountId || user.userId} size={20} />
                     <span className="mobile-player-name">
                         {user.userName}
                         {user.userId === userId ? " (Bạn)" : ""}

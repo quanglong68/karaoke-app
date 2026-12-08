@@ -94,44 +94,25 @@ services:
       SEPAY_ACCOUNT_NUMBER: ${SEPAY_ACCOUNT_NUMBER:-}
       SEPAY_ACCOUNT_NAME: ${SEPAY_ACCOUNT_NAME:-}
       SEPAY_QR_TEMPLATE: ${SEPAY_QR_TEMPLATE:-compact2}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      PLAYER_SESSION_DAYS: ${PLAYER_SESSION_DAYS:-30}
       OMP_NUM_THREADS: "2"
       OPENBLAS_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
       UVR_NUM_THREADS: "2"
       JAVA_OPTS: ${JAVA_OPTS:--XX:+UseG1GC -Xms256m -Xmx450m -XX:MaxMetaspaceSize=160m -Xss512k -XX:+UseStringDeduplication -Duser.timezone=Asia/Ho_Chi_Minh}
-    # Never publish 8080: only the frontend nginx should reach the API.
+    # Bind strictly to loopback; public Caddy TLS proxy forwards karaoke-api.adapt.id.vn here
+    # and blocks /actuator/*. Static frontend is served exclusively from Vercel.
     volumes:
       - ytcookies:/app/data/cookies
-    expose:
-      - "8080"
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8088}:8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 40s
-    networks:
-      - karaoke
-
-  frontend:
-    build:
-      context: ./frontend
-    image: karaoke-frontend:prod
-    container_name: karaoke-prod-frontend
-    restart: unless-stopped
-    mem_limit: 64m
-    depends_on:
-      backend:
-        condition: service_healthy
-    ports:
-      # Bind to loopback; the public TLS entrypoint (Cloudflare Tunnel or Caddy) proxies here.
-      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8088}:80"
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 5s
     networks:
       - karaoke
 

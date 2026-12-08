@@ -36,9 +36,10 @@ import GameControls from "../components/game/GameControls";
 import GameModals from "../components/game/GameModals";
 import EndGameModal from "../components/game/EndGameModal";
 import GiftRoomBar from "../components/gift/GiftRoomBar";
-import GiftShopModal from "../components/gift/GiftShopModal";
+import GiftShopModal, { type GiftShopTab } from "../components/gift/GiftShopModal";
 import type { ActiveGiftEvent } from "../components/gift/GiftStageOverlay";
 import Toast from "../components/ui/Toast";
+import { useOptionalPlayerAuth } from "../context/PlayerAuthContext";
 
 function rankPlayers(players: User[]): RankedUser[] {
     const sorted = [...players].sort((a, b) => b.score - a.score);
@@ -52,6 +53,8 @@ function rankPlayers(players: User[]): RankedUser[] {
 }
 
 export default function GamePage() {
+    const auth = useOptionalPlayerAuth();
+    const player = auth?.player ?? null;
     const { roomId } = useParams();
     const navigate = useNavigate();
     const [messages, setMessages] = useState<ChatEntry[]>([]);
@@ -86,7 +89,7 @@ export default function GamePage() {
     const [wallet, setWallet] = useState<WalletState | null>(null);
     const [giftCatalog, setGiftCatalog] = useState<GiftCatalogResponse | null>(null);
     const [giftShopOpen, setGiftShopOpen] = useState(false);
-    const [giftShopTab, setGiftShopTab] = useState<"checkin" | "shop">("checkin");
+    const [giftShopTab, setGiftShopTab] = useState<GiftShopTab>("checkin");
     const [giftEvents, setGiftEvents] = useState<ActiveGiftEvent[]>([]);
     const giftTimersRef = useRef<Map<string, number>>(new Map());
 
@@ -95,16 +98,29 @@ export default function GamePage() {
     }, [playerList]);
 
     useEffect(() => {
+        if (player) {
+            setWallet({
+                walletCode: player.walletCode,
+                displayName: player.displayName,
+                coinBalance: player.coinBalance,
+                totalCoinsEarned: player.totalCoinsEarned,
+                totalGiftsSent: player.totalGiftsSent,
+                checkinStreak: player.checkinStreak,
+                checkedInToday: player.checkedInToday,
+                nextCheckinDay: player.nextCheckinDay,
+                inventory: player.inventory,
+            });
+        } else {
+            setWallet(null);
+        }
+    }, [player]);
+
+    useEffect(() => {
         let active = true;
-        Promise.all([
-            giftService.getCatalog(),
-            giftService.initWallet(storage.getWalletCode(), storage.getUserName()),
-        ])
-            .then(([cat, wal]) => {
-                if (!active) return;
-                setGiftCatalog(cat);
-                storage.setWalletCode(wal.walletCode);
-                setWallet(wal);
+        giftService
+            .getCatalog()
+            .then((cat) => {
+                if (active) setGiftCatalog(cat);
             })
             .catch(() => undefined);
         const timers = giftTimersRef.current;
@@ -666,6 +682,7 @@ export default function GamePage() {
                             masterVolume={remoteVolume}
                             playerVolumes={playerVolumes}
                             onPlayerVolumeChange={handlePlayerVolumeChange}
+                            onNotify={showToast}
                         />
                     }
                     mobileTab={mobileTab}
@@ -718,7 +735,21 @@ export default function GamePage() {
                                     activeSinger={winnerUser}
                                     wallet={wallet}
                                     catalog={giftCatalog}
-                                    onWalletChange={setWallet}
+                                    onWalletChange={(nextWallet) => {
+                                        setWallet(nextWallet);
+                                        if (player && auth?.updatePlayerState) {
+                                            auth.updatePlayerState({
+                                                ...player,
+                                                coinBalance: nextWallet.coinBalance,
+                                                totalCoinsEarned: nextWallet.totalCoinsEarned,
+                                                totalGiftsSent: nextWallet.totalGiftsSent,
+                                                checkinStreak: nextWallet.checkinStreak,
+                                                checkedInToday: nextWallet.checkedInToday,
+                                                nextCheckinDay: nextWallet.nextCheckinDay,
+                                                inventory: nextWallet.inventory,
+                                            });
+                                        }
+                                    }}
                                     onOpenShop={(nextTab) => {
                                         setGiftShopTab(nextTab);
                                         setGiftShopOpen(true);
@@ -765,15 +796,16 @@ export default function GamePage() {
                         roomId={roomId}
                         onReturnToReady={handleReturnFromEndGame}
                         onPassChanged={(code, type) => {
-                            const wCode = storage.getWalletCode();
-                            if (wCode) {
-                                void giftService.lookupWallet(wCode).then(setWallet).catch(() => undefined);
+                            if (auth?.refreshProfile) {
+                                void auth.refreshProfile();
                             }
                             showToast(
                                 "success",
                                 type === "PREMIUM"
-                                    ? `Đã mở khóa 👑 PREMIUM (${code})! Phòng VIP 8 người & MicXu đã sẵn sàng!`
-                                    : `Đã mở khóa VIP Chủ Phòng (${code}) & cộng MicXu vào Ví!`,
+                                    ? `Cảm ơn bạn đã ủng hộ! Danh hiệu 👑 PREMIUM & MicXu đã cập nhật!`
+                                    : code
+                                        ? `Đã mở khóa VIP Chủ Phòng (${code})!`
+                                        : `Cảm ơn bạn đã ủng hộ! MicXu đã cập nhật vào tài khoản!`,
                             );
                         }}
                     />

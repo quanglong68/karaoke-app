@@ -45,6 +45,12 @@ public class PaymentOrderEntity {
     @Column(name = "wallet_code", length = 12)
     private String walletCode;
 
+    @Column(name = "account_id", length = 36)
+    private String accountId;
+
+    @Column(name = "purpose", nullable = false, length = 24)
+    private String purpose = "DONATE_DEV"; // DONATE_DEV | TOPUP_MICXU
+
     @Column(name = "coins_granted", nullable = false)
     private int coinsGranted;
 

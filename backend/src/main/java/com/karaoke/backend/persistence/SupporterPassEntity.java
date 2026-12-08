@@ -36,6 +36,9 @@ public class SupporterPassEntity {
     @Column(name = "wallet_code", length = 12)
     private String walletCode;
 
+    @Column(name = "account_id", length = 36)
+    private String accountId;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 

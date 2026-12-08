@@ -107,25 +107,23 @@ class SupportPaymentServiceTest {
         assertThrows(AppException.class, () -> supportPaymentService.createOrder(
                 new SupportPaymentService.CreateSupportOrderRequest("TIP", 500, "Bạn A", "Ủng hộ", null)));
 
-        // Custom 15,000đ -> 5 days (120h + 8h = 128h) with full 8-player Room Host privileges
+        // Guest "Bố thí cho Dev cute" (15,000đ, no account): gratitude record only, no shareable VIP room code
         var midOrder = supportPaymentService.createOrder(
                 new SupportPaymentService.CreateSupportOrderRequest("DONATE", 15_000, "Bạn Mì Tôm", "Cứu đói", null));
         assertTrue(midOrder.orderCode().startsWith("KRKDON"));
-        assertEquals(5, midOrder.grantedDays());
-        assertEquals(128, midOrder.grantedHours());
+        assertTrue(midOrder.guestDonation());
+        assertEquals(0, midOrder.grantedCoins());
 
         var midRes = supportPaymentService.processSepayWebhook(
                 "Apikey " + sepayProperties.getApiKey(),
                 new SupportPaymentService.SepayWebhookPayload(
                         "MBBank", "2026-12-04", "0333333333", midOrder.orderCode(), "in", 15_000L, "REF_MID", null));
-        assertEquals("PARTY_PASS", midRes.get("passType"));
-        var midVerify = supportPaymentService.verifyPass(String.valueOf(midRes.get("passCode")));
-        assertTrue(midVerify.valid());
-        assertEquals(8, midVerify.maxPlayers());
+        assertEquals("SUPPORTER", midRes.get("passType"));
+        assertEquals("", midRes.get("passCode"));
 
-        // Custom 60,000đ -> 20 days (480h + 8h = 488h), PREMIUM passType & overtakes #1 on Top Supporters!
+        // Legacy PARTY_PASS 60,000đ -> 20 days (480h + 8h = 488h), PREMIUM passType & overtakes #1 on Top Supporters!
         var vipOrder = supportPaymentService.createOrder(
-                new SupportPaymentService.CreateSupportOrderRequest("DONATE", 60_000, "Đại Gia Karaoke", "Quẩy banh nóc!", null));
+                new SupportPaymentService.CreateSupportOrderRequest("PARTY_PASS", 60_000, "Đại Gia Karaoke", "Quẩy banh nóc!", null));
         assertEquals(20, vipOrder.grantedDays());
         assertEquals(488, vipOrder.grantedHours());
 

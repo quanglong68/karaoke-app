@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import axios from "axios";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getApiErrorCode, getApiErrorMessage, roomService } from "../services/roomService";
 import type { RoomSummary, GiftCatalogResponse, WalletState } from "../types/room";
 import { giftService } from "../services/giftService";
 import Toast from "../components/ui/Toast";
 import PixelIcon from "../components/ui/PixelIcon";
-import PixelAvatar from "../components/ui/PixelAvatar";
+import PlayerAvatar from "../components/player/PlayerAvatar";
 import Mascot from "../components/ui/Mascot";
 import LobbyModal, { type PlayMode } from "../components/lobby/LobbyModal";
 import { useToast } from "../hooks/useToast";
@@ -13,29 +14,35 @@ import { storage } from "../utils/storage";
 import { preloadVideo } from "../utils/videoPreload";
 import SoloChallengeModal from "../components/solo/SoloChallengeModal";
 import SupporterTipBox from "../components/support/SupporterTipBox";
-import GiftShopModal from "../components/gift/GiftShopModal";
+import GiftShopModal, { type GiftShopTab } from "../components/gift/GiftShopModal";
+import { useOptionalPlayerAuth } from "../context/PlayerAuthContext";
 
 export default function LobbyPage() {
+    const auth = useOptionalPlayerAuth();
+    const player = auth?.player ?? null;
+    const incomingFriendCount = auth?.friendsDashboard?.incomingRequests?.length ?? 0;
+
     const [roomName, setRoomName] = useState(() => storage.getRoomName());
-    const [userName, setUserName] = useState(() => storage.getUserName() || "");
-    const [pendingName, setPendingName] = useState(() => storage.getUserName() || "");
+    const [userName, setUserName] = useState(() => player?.displayName || storage.getUserName() || "");
+    const [pendingName, setPendingName] = useState(() => player?.displayName || storage.getUserName() || "");
     const [joinId, setJoinId] = useState("");
     const [rooms, setRooms] = useState<RoomSummary[]>([]);
     const { toast, showToast, clearToast } = useToast();
-    const [showNameGate, setShowNameGate] = useState(() => !storage.getUserName());
+    const [showNameGate, setShowNameGate] = useState(() => !player && !storage.getUserName());
     const [playMode, setPlayMode] = useState<PlayMode>(null);
     const [submitting, setSubmitting] = useState(false);
     const [refreshTick, setRefreshTick] = useState(0);
     const [refreshing, setRefreshing] = useState(false);
     const [soloOpen, setSoloOpen] = useState(false);
     const [giftShopOpen, setGiftShopOpen] = useState(false);
-    const [giftShopTab, setGiftShopTab] = useState<"checkin" | "shop">("checkin");
+    const [giftShopTab, setGiftShopTab] = useState<GiftShopTab>("checkin");
     const [wallet, setWallet] = useState<WalletState | null>(null);
     const [giftCatalog, setGiftCatalog] = useState<GiftCatalogResponse | null>(null);
     const [passCode, setPassCode] = useState(() => storage.getPassCode());
     const [passType, setPassType] = useState(() => storage.getPassType());
     const [customMaxRounds, setCustomMaxRounds] = useState(5);
     const [customBuzzerSeconds, setCustomBuzzerSeconds] = useState(5);
+    const [activeVipConflict, setActiveVipConflict] = useState<{ roomId: string; roomName: string } | null>(null);
     const [searchParams] = useSearchParams();
     const joinQuery = searchParams.get("join")?.trim() || "";
     const [pendingJoinRoomId, setPendingJoinRoomId] = useState<string>(() => {
@@ -55,16 +62,32 @@ export default function LobbyPage() {
     }, [joinQuery]);
 
     useEffect(() => {
+        if (player) {
+            setUserName(player.displayName);
+            setPendingName(player.displayName);
+            setShowNameGate(false);
+            setWallet({
+                walletCode: player.walletCode,
+                displayName: player.displayName,
+                coinBalance: player.coinBalance,
+                totalCoinsEarned: player.totalCoinsEarned,
+                totalGiftsSent: player.totalGiftsSent,
+                checkinStreak: player.checkinStreak,
+                checkedInToday: player.checkedInToday,
+                nextCheckinDay: player.nextCheckinDay,
+                inventory: player.inventory,
+            });
+        } else {
+            setWallet(null);
+        }
+    }, [player]);
+
+    useEffect(() => {
         let active = true;
-        Promise.all([
-            giftService.getCatalog(),
-            giftService.initWallet(storage.getWalletCode(), storage.getUserName()),
-        ])
-            .then(([cat, wal]) => {
-                if (!active) return;
-                setGiftCatalog(cat);
-                storage.setWalletCode(wal.walletCode);
-                setWallet(wal);
+        giftService
+            .getCatalog()
+            .then((cat) => {
+                if (active) setGiftCatalog(cat);
             })
             .catch(() => undefined);
         return () => {
@@ -128,14 +151,17 @@ export default function LobbyPage() {
         storage.setRoomName(roomName.trim());
         storage.setUserName(userName.trim());
         setSubmitting(true);
+        setActiveVipConflict(null);
         try {
             const activePass = passCode || storage.getPassCode() || undefined;
             const activeType = passType || storage.getPassType();
-            const isPartyPass = Boolean(activePass && (activeType === "PARTY_PASS" || activeType === "PREMIUM"));
+            const isVipHost = Boolean(
+                player?.vipActive || (activePass && (activeType === "PARTY_PASS" || activeType === "PREMIUM"))
+            );
             const data = await roomService.createRoom(roomName.trim(), userName.trim(), {
-                passCode: activePass,
-                customMaxRounds: isPartyPass ? customMaxRounds : undefined,
-                customBuzzerSeconds: isPartyPass ? customBuzzerSeconds : undefined,
+                passCode: player?.vipActive ? undefined : activePass,
+                customMaxRounds: isVipHost ? customMaxRounds : undefined,
+                customBuzzerSeconds: isVipHost ? customBuzzerSeconds : undefined,
             });
             storage.setUserId(data.user.userId);
             storage.setRoomName(data.room.roomName);
@@ -147,6 +173,15 @@ export default function LobbyPage() {
             navigate(`/room/${data.room.roomId}`);
         } catch (error) {
             console.error("Failed to create room", error);
+            if (getApiErrorCode(error) === "VIP_ROOM_ALREADY_ACTIVE" && axios.isAxiosError(error)) {
+                const payload = error.response?.data as { existingRoomId?: string; existingRoomName?: string } | undefined;
+                if (payload?.existingRoomId) {
+                    setActiveVipConflict({
+                        roomId: payload.existingRoomId,
+                        roomName: payload.existingRoomName || payload.existingRoomId,
+                    });
+                }
+            }
             showToast("error", getApiErrorMessage(error, "Không thể tạo phòng. Vui lòng thử lại."));
         } finally {
             setSubmitting(false);
@@ -285,23 +320,74 @@ export default function LobbyPage() {
                             </p>
                         </div>
                         <div className="lobby-name-zone">
-                            {userName && (
-                                <span className="p-chip p-chip--sage">
-                                    <PixelAvatar seed={avatarSeed} size={20} />
-                                    {userName}
-                                </span>
+                            {player ? (
+                                <>
+                                    <button
+                                        type="button"
+                                        className="p-chip p-chip--sage kb-account-chip-btn"
+                                        onClick={() => auth?.openProfileModal()}
+                                        title="Mở hồ sơ & Đổi Avatar"
+                                    >
+                                        <PlayerAvatar
+                                            avatarUrl={player.avatarUrl}
+                                            seed={player.id}
+                                            size={22}
+                                            online
+                                            ring={player.isPremium ? "premium" : player.vipActive ? "vip" : "none"}
+                                        />
+                                        <span>{player.displayName}</span>
+                                        {player.isPremium && <span className="kb-badge-chip kb-badge-chip--premium">👑</span>}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="pbtn pbtn--sm"
+                                        onClick={() => auth?.openProfileModal()}
+                                    >
+                                        <PixelIcon name="edit" size={14} />
+                                        Hồ sơ · Avatar
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="pbtn pbtn--secondary pbtn--sm kb-gift-checkin-btn"
+                                        onClick={() => auth?.openFriendsDrawer("friends", null)}
+                                    >
+                                        <PixelIcon name="users" size={14} />
+                                        Bạn bè
+                                        {incomingFriendCount > 0 && <span className="kb-notif-dot" />}
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    {userName && (
+                                        <span className="p-chip p-chip--sage">
+                                            <PlayerAvatar seed={avatarSeed} size={20} />
+                                            {userName}
+                                            <span className="kb-guest-tag">Khách</span>
+                                        </span>
+                                    )}
+                                    <button
+                                        type="button"
+                                        className="pbtn pbtn--sm"
+                                        onClick={() => {
+                                            setPendingName(userName);
+                                            setShowNameGate(true);
+                                        }}
+                                    >
+                                        <PixelIcon name="edit" size={14} />
+                                        Đổi tên
+                                    </button>
+                                    {auth && (
+                                        <button
+                                            type="button"
+                                            className="pbtn pbtn--primary pbtn--sm"
+                                            onClick={() => auth.openAuthModal("login")}
+                                        >
+                                            <PixelIcon name="sparkles" size={14} />
+                                            Đăng nhập / Đăng ký
+                                        </button>
+                                    )}
+                                </>
                             )}
-                            <button
-                                type="button"
-                                className="pbtn pbtn--sm"
-                                onClick={() => {
-                                    setPendingName(userName);
-                                    setShowNameGate(true);
-                                }}
-                            >
-                                <PixelIcon name="edit" size={14} />
-                                Đổi tên
-                            </button>
                         </div>
                     </div>
 
@@ -332,7 +418,22 @@ export default function LobbyPage() {
                                 </button>
                             </div>
 
-                            {passCode && (passType === "PARTY_PASS" || passType === "PREMIUM") && (
+                            {activeVipConflict && (
+                                <div className="kb-inline-error kb-vip-conflict-banner" role="alert">
+                                    <span>
+                                        Phòng VIP <strong>{activeVipConflict.roomName}</strong> của bạn vẫn đang mở.
+                                    </span>
+                                    <button
+                                        type="button"
+                                        className="pbtn pbtn--secondary pbtn--sm"
+                                        onClick={() => void handleJoinRoom(activeVipConflict.roomId)}
+                                    >
+                                        Vào lại phòng cũ
+                                    </button>
+                                </div>
+                            )}
+
+                            {(player?.vipActive || (passCode && (passType === "PARTY_PASS" || passType === "PREMIUM"))) && (
                                 <div className="kb-party-rules" aria-label="Tùy chỉnh luật Vé Chủ Phòng VIP">
                                     <div className="kb-party-rules__field">
                                         <label className="p-tiny" htmlFor="vip-max-rounds">
@@ -402,63 +503,116 @@ export default function LobbyPage() {
                 </section>
 
                 <section className="p-panel kb-lobby-wallet-card" aria-label="Ví MicXu, Điểm Danh Free và Cửa Hàng Quà">
-                    <div className="kb-lobby-wallet-card__info">
-                        <div className="kb-lobby-wallet-card__title">
-                            <PixelIcon name="gift" size={18} />
-                            <strong>Quà Tặng Sân Khấu &amp; Điểm Danh 7 Ngày</strong>
-                        </div>
-                        <div className="kb-lobby-wallet-card__stats">
-                            <span className="kb-coin-chip">
-                                <PixelIcon name="coin" size={13} />
-                                <strong>{(wallet?.coinBalance ?? 0).toLocaleString("vi-VN")}</strong> MicXu
-                            </span>
-                            <span className="p-chip p-chip--sage">
-                                🎁{" "}
-                                {wallet
-                                    ? Object.values(wallet.inventory).reduce((s, q) => s + Math.max(0, q), 0)
-                                    : 2}{" "}
-                                quà trong túi
-                            </span>
-                            <span className="p-chip">
-                                🔥 Chuỗi {wallet?.checkinStreak ?? 0}/7 ngày
-                            </span>
-                        </div>
-                    </div>
-                    <div className="kb-lobby-wallet-card__actions">
-                        <button
-                            type="button"
-                            className="pbtn pbtn--primary pbtn--sm kb-gift-checkin-btn"
-                            onClick={() => {
-                                setGiftShopTab("checkin");
-                                setGiftShopOpen(true);
-                            }}
-                        >
-                            <PixelIcon name="star" size={14} />
-                            {wallet?.checkedInToday ? "Xem lịch điểm danh" : "Điểm danh nhận Quà Free"}
-                            {wallet && !wallet.checkedInToday && <span className="kb-notif-dot" />}
-                        </button>
-                        <button
-                            type="button"
-                            className="pbtn pbtn--secondary pbtn--sm"
-                            onClick={() => {
-                                setGiftShopTab("shop");
-                                setGiftShopOpen(true);
-                            }}
-                        >
-                            <PixelIcon name="gift" size={14} />
-                            Cửa hàng Quà
-                        </button>
-                    </div>
+                    {player ? (
+                        <>
+                            <div className="kb-lobby-wallet-card__info">
+                                <div className="kb-lobby-wallet-card__title">
+                                    <PixelIcon name="gift" size={18} />
+                                    <strong>Ví MicXu · Điểm Danh 7 Ngày &amp; Vé Phòng VIP</strong>
+                                </div>
+                                <div className="kb-lobby-wallet-card__stats">
+                                    <span className="kb-coin-chip">
+                                        <PixelIcon name="coin" size={13} />
+                                        <strong>{player.coinBalance.toLocaleString("vi-VN")}</strong> MicXu
+                                    </span>
+                                    <span className="p-chip p-chip--sage">
+                                        🎁 {Object.values(player.inventory).reduce((s, q) => s + Math.max(0, q), 0)} quà trong túi
+                                    </span>
+                                    <span className="p-chip">
+                                        🔥 Chuỗi {player.checkinStreak}/7 ngày
+                                    </span>
+                                    {player.vipActive && (
+                                        <span className="p-chip p-chip--mustard">🎟️ VIP đang bật</span>
+                                    )}
+                                </div>
+                            </div>
+                            <div className="kb-lobby-wallet-card__actions">
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--primary pbtn--sm kb-gift-checkin-btn"
+                                    onClick={() => {
+                                        setGiftShopTab("checkin");
+                                        setGiftShopOpen(true);
+                                    }}
+                                >
+                                    <PixelIcon name="star" size={14} />
+                                    {player.checkedInToday ? "Lịch điểm danh" : "Điểm danh Quà Free"}
+                                    {!player.checkedInToday && <span className="kb-notif-dot" />}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--secondary pbtn--sm"
+                                    onClick={() => {
+                                        setGiftShopTab("shop");
+                                        setGiftShopOpen(true);
+                                    }}
+                                >
+                                    <PixelIcon name="gift" size={14} />
+                                    Cửa hàng Quà
+                                </button>
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--sm"
+                                    onClick={() => {
+                                        setGiftShopTab("vip");
+                                        setGiftShopOpen(true);
+                                    }}
+                                >
+                                    <PixelIcon name="crown" size={14} />
+                                    Đổi Vé Phòng VIP
+                                </button>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <div className="kb-lobby-wallet-card__info">
+                                <div className="kb-lobby-wallet-card__title">
+                                    <PixelIcon name="gift" size={18} />
+                                    <strong>Đăng ký 10 giây · Nhận Quà Free, Đổi Avatar &amp; Kết Bạn!</strong>
+                                </div>
+                                <p className="p-tiny p-muted" style={{ margin: "4px 0 0" }}>
+                                    Bạn vẫn có thể chơi hát ngay với tư cách Khách. Hoặc tạo tài khoản để nhận{" "}
+                                    <strong>2 Hoa Hồng Free</strong>, điểm danh 7 ngày tích <strong>MicXu</strong> đổi{" "}
+                                    <strong>Vé Phòng VIP</strong> và kết bạn mời vào phòng!
+                                </p>
+                            </div>
+                            <div className="kb-lobby-wallet-card__actions">
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--primary pbtn--sm"
+                                    onClick={() =>
+                                        auth?.openAuthModal(
+                                            "register",
+                                            "Tạo tài khoản miễn phí để nhận 2 Hoa Hồng Free, điểm danh 7 ngày, đổi Avatar và kết bạn!"
+                                        )
+                                    }
+                                >
+                                    <PixelIcon name="sparkles" size={14} />
+                                    🚀 Đăng ký nhận quà Free
+                                </button>
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--secondary pbtn--sm"
+                                    onClick={() => auth?.openAuthModal("login")}
+                                >
+                                    Đăng nhập
+                                </button>
+                            </div>
+                        </>
+                    )}
                 </section>
 
                 <SupporterTipBox
                     playerName={userName}
+                    onOpenVipShop={() => {
+                        setGiftShopTab("vip");
+                        setGiftShopOpen(true);
+                    }}
                     onPassChanged={(code, type) => {
                         setPassCode(code);
                         setPassType(type);
-                        const wCode = storage.getWalletCode();
-                        if (wCode) {
-                            void giftService.lookupWallet(wCode).then(setWallet).catch(() => undefined);
+                        if (auth?.refreshProfile) {
+                            void auth.refreshProfile();
                         }
                     }}
                 />

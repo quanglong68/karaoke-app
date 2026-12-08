@@ -4,6 +4,8 @@ import type { SupportSummary, TopSupporterItem } from "../../types/room";
 import { storage } from "../../utils/storage";
 import PixelIcon from "../ui/PixelIcon";
 import VietQrSupportModal from "./VietQrSupportModal";
+import GuestDonateGateModal from "./GuestDonateGateModal";
+import { useOptionalPlayerAuth } from "../../context/PlayerAuthContext";
 
 interface SupporterTipBoxProps {
     playerName: string;
@@ -11,6 +13,7 @@ interface SupporterTipBoxProps {
     compact?: boolean;
     variant?: "lobby" | "endgame";
     onSkipDonate?: () => void;
+    onOpenVipShop?: () => void;
     onPassChanged?: (passCode: string, passType: string) => void;
 }
 
@@ -43,8 +46,11 @@ export default function SupporterTipBox({
     compact = false,
     variant,
     onSkipDonate,
+    onOpenVipShop,
     onPassChanged,
 }: SupporterTipBoxProps) {
+    const auth = useOptionalPlayerAuth();
+    const player = auth?.player ?? null;
     const mode = variant ?? (compact ? "endgame" : "lobby");
     const isEndgame = mode === "endgame";
 
@@ -53,6 +59,8 @@ export default function SupporterTipBox({
     const [reloadTick, setReloadTick] = useState(0);
 
     const [modalOpen, setModalOpen] = useState(false);
+    const [modalPurpose, setModalPurpose] = useState<"DONATE_DEV" | "TOPUP_MICXU">("DONATE_DEV");
+    const [guestGateOpen, setGuestGateOpen] = useState(false);
     const [selectedAmount, setSelectedAmount] = useState<number>(10000);
     const [resumeOrderCode, setResumeOrderCode] = useState<string | null>(null);
     const [pendingOrderCode, setPendingOrderCode] = useState(() => storage.getPendingOrderCode());
@@ -123,9 +131,14 @@ export default function SupporterTipBox({
         }
     };
 
-    const openDonateWithAmount = (amount: number) => {
+    const openDonateWithAmount = (amount: number, targetPurpose: "DONATE_DEV" | "TOPUP_MICXU" = "DONATE_DEV") => {
         setResumeOrderCode(null);
         setSelectedAmount(amount);
+        setModalPurpose(targetPurpose);
+        if (!player) {
+            setGuestGateOpen(true);
+            return;
+        }
         setModalOpen(true);
     };
 
@@ -171,10 +184,11 @@ export default function SupporterTipBox({
 
                 <div className="p-panel-body kb-support-body">
                     <p className="kb-support-story">
-                        Một SV đỗ nghèo khỉ tự code &amp; gồng server 😅 Ủng hộ tùy tâm từ{" "}
-                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ</strong> — nhận{" "}
-                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ/ngày Chủ Phòng VIP ({maxPlayers} người)</strong>{" "}
-                        + <strong>🪙 10 MicXu/1.000đ</strong> mua quà tặng sân khấu!
+                        Một SV đỗ nghèo khỉ tự code &amp; gồng server 😅 Chọn{" "}
+                        <strong>💝 Donate cho Dev cute</strong> hoặc{" "}
+                        <strong>🎟️ Nạp MicXu mua Vé Phòng VIP</strong> (từ{" "}
+                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ = 30 MicXu</strong> — mở phòng{" "}
+                        <strong>{maxPlayers} người</strong> &amp; mua quà tặng sân khấu)!
                     </p>
 
                     {status === "loading" && (
@@ -291,14 +305,33 @@ export default function SupporterTipBox({
                     </div>
 
                     <div className="kb-support-actions">
-                        <button
-                            type="button"
-                            className="pbtn pbtn--primary pbtn--block kb-donate-main-btn"
-                            onClick={() => openDonateWithAmount(selectedAmount)}
-                        >
-                            <PixelIcon name="heart" size={16} />
-                            Nhập số tiền ủng hộ (từ 3.000đ) · Mở quyền tạo phòng VIP
-                        </button>
+                        <div className="kb-support-dual-btns">
+                            <button
+                                type="button"
+                                className="pbtn pbtn--primary kb-donate-main-btn"
+                                onClick={() => openDonateWithAmount(selectedAmount, "DONATE_DEV")}
+                            >
+                                <PixelIcon name="heart" size={16} />
+                                💝 Donate cho Dev cute
+                            </button>
+                            <button
+                                type="button"
+                                className="pbtn pbtn--secondary kb-donate-main-btn"
+                                onClick={() => {
+                                    if (!player) {
+                                        setSelectedAmount(10000);
+                                        setGuestGateOpen(true);
+                                    } else if (onOpenVipShop) {
+                                        onOpenVipShop();
+                                    } else {
+                                        openDonateWithAmount(selectedAmount, "TOPUP_MICXU");
+                                    }
+                                }}
+                            >
+                                <PixelIcon name="crown" size={16} />
+                                🎟️ Mua Vé Phòng · Nạp MicXu
+                            </button>
+                        </div>
                         {onSkipDonate && (
                             <button
                                 type="button"
@@ -311,17 +344,17 @@ export default function SupporterTipBox({
                     </div>
 
                     {!isEndgame && (
-                        <div className="kb-restore-pass">
-                            <label className="p-tiny" htmlFor="kb-pass-restore-input">
-                                Đã có mã Pass 6 ký tự từ máy khác?
-                            </label>
-                            <div className="kb-restore-pass__row">
+                        <details className="kb-restore-pass kb-restore-pass--legacy">
+                            <summary className="p-tiny p-muted">
+                                Bạn còn mã Pass cũ 6 ký tự chưa hết hạn? (Bấm để nhập)
+                            </summary>
+                            <div className="kb-restore-pass__row" style={{ marginTop: 8 }}>
                                 <input
                                     id="kb-pass-restore-input"
                                     className="p-input"
                                     type="text"
                                     maxLength={12}
-                                    placeholder="Nhập mã (VD: AB12CD)"
+                                    placeholder="Nhập mã cũ (VD: 2V7G7X)"
                                     value={inputPass}
                                     onChange={(e) => setInputPass(e.target.value)}
                                 />
@@ -335,21 +368,39 @@ export default function SupporterTipBox({
                                 </button>
                             </div>
                             {passStatusMsg && <p className="p-tiny kb-pass-feedback">{passStatusMsg}</p>}
-                        </div>
+                        </details>
                     )}
                 </div>
             </section>
 
+            <GuestDonateGateModal
+                open={guestGateOpen}
+                onClose={() => setGuestGateOpen(false)}
+                onRegisterNow={() => {
+                    setGuestGateOpen(false);
+                    auth?.openAuthModal(
+                        "register",
+                        "Đăng ký tài khoản trong 10 giây để tích MicXu, đổi Vé Phòng VIP an toàn và nhận 2 Hoa Hồng Free!"
+                    );
+                }}
+                onDonateDevAnyway={() => {
+                    setGuestGateOpen(false);
+                    setModalPurpose("DONATE_DEV");
+                    setModalOpen(true);
+                }}
+            />
+
             {modalOpen && (
                 <VietQrSupportModal
-                    key={`${selectedAmount}-${resumeOrderCode ?? "new"}-${playerName}`}
+                    key={`${selectedAmount}-${modalPurpose}-${resumeOrderCode ?? "new"}-${playerName}`}
                     open={modalOpen}
                     initialAmountVnd={selectedAmount}
+                    initialPurpose={modalPurpose}
                     pricePerDayVnd={pricePerDay}
                     maxPlayers={maxPlayers}
                     topOneAmountVnd={topOneAmount}
                     resumeOrderCode={resumeOrderCode}
-                    defaultPayerName={playerName}
+                    defaultPayerName={player?.displayName || playerName}
                     roomId={roomId}
                     onClose={() => {
                         setModalOpen(false);

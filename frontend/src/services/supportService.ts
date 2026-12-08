@@ -6,6 +6,7 @@ import type {
 } from "../types/room";
 import { API_BASE_URL } from "../constants/api";
 import { attachSleepDetection } from "./serverSleepEvents";
+import { playerAuthHeaders } from "./playerAuthService";
 
 const API = attachSleepDetection(
     axios.create({
@@ -21,16 +22,22 @@ export const supportService = {
     },
     createOrder: async (payload: {
         orderType?: "DONATE" | "PARTY_PASS" | "TIP";
+        purpose?: "DONATE_DEV" | "TOPUP_MICXU";
         amountVnd: number;
         payerName: string;
         message?: string | null;
         roomId?: string | null;
         walletCode?: string | null;
     }): Promise<SupportOrder> => {
-        const response = await API.post("/api/support/orders", {
-            orderType: payload.orderType ?? "DONATE",
-            ...payload,
-        });
+        const response = await API.post(
+            "/api/support/orders",
+            {
+                orderType: payload.orderType ?? "DONATE",
+                purpose: payload.purpose ?? "DONATE_DEV",
+                ...payload,
+            },
+            { headers: playerAuthHeaders() }
+        );
         return response.data;
     },
     getOrderStatus: async (orderCode: string): Promise<SupportOrder> => {

@@ -1,7 +1,8 @@
 import { memo, useState } from "react";
 import PixelIcon from "../ui/PixelIcon";
-import PixelAvatar from "../ui/PixelAvatar";
+import PlayerAvatar from "../player/PlayerAvatar";
 import Mascot from "../ui/Mascot";
+import { useOptionalPlayerAuth } from "../../context/PlayerAuthContext";
 
 interface GameHeaderProps {
     myScore: number;
@@ -46,6 +47,9 @@ function GameHeader({
     onLeaveRoom,
     onRename,
 }: GameHeaderProps) {
+    const auth = useOptionalPlayerAuth();
+    const player = auth?.player ?? null;
+    const incomingCount = auth?.friendsDashboard?.incomingRequests?.length ?? 0;
     const [menuOpen, setMenuOpen] = useState(false);
 
     let voiceTitle: string | undefined = undefined;
@@ -144,8 +148,27 @@ function GameHeader({
                     {playerCount}/{maxPlayers}
                 </span>
 
+                {player && roomId && (
+                    <button
+                        type="button"
+                        className="pbtn pbtn--sm pbtn--secondary"
+                        onClick={() => {
+                            auth?.openFriendsDrawer("friends", roomId);
+                            setMenuOpen(false);
+                        }}
+                    >
+                        <PixelIcon name="users" size={14} />
+                        Mời bạn
+                        {incomingCount > 0 && <span className="kb-notif-dot" />}
+                    </button>
+                )}
+
                 <span className="p-chip p-chip--sage">
-                    <PixelAvatar seed={userName} size={18} />
+                    <PlayerAvatar
+                        avatarUrl={player?.avatarUrl}
+                        seed={player?.id || userName}
+                        size={18}
+                    />
                     {userName}
                 </span>
 

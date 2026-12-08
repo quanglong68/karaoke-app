@@ -2,20 +2,29 @@ package com.karaoke.backend.exception;
 
 import org.springframework.http.HttpStatus;
 
+import java.util.Collections;
+import java.util.Map;
+
 public class AppException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
     private final Long retryAfterSeconds;
+    private final Map<String, String> meta;
 
     public AppException(HttpStatus status, String code) {
-        this(status, code, null);
+        this(status, code, null, Collections.emptyMap());
     }
 
     public AppException(HttpStatus status, String code, Long retryAfterSeconds) {
+        this(status, code, retryAfterSeconds, Collections.emptyMap());
+    }
+
+    public AppException(HttpStatus status, String code, Long retryAfterSeconds, Map<String, String> meta) {
         super(code);
         this.status = status;
         this.code = code;
         this.retryAfterSeconds = retryAfterSeconds;
+        this.meta = meta == null ? Collections.emptyMap() : Map.copyOf(meta);
     }
 
     public HttpStatus getStatus() {
@@ -30,6 +39,10 @@ public class AppException extends RuntimeException {
         return retryAfterSeconds;
     }
 
+    public Map<String, String> getMeta() {
+        return meta;
+    }
+
     public static AppException badRequest(String code) {
         return new AppException(HttpStatus.BAD_REQUEST, code);
     }
@@ -38,12 +51,20 @@ public class AppException extends RuntimeException {
         return new AppException(HttpStatus.UNAUTHORIZED, code);
     }
 
+    public static AppException forbidden(String code) {
+        return new AppException(HttpStatus.FORBIDDEN, code);
+    }
+
     public static AppException notFound(String code) {
         return new AppException(HttpStatus.NOT_FOUND, code);
     }
 
     public static AppException conflict(String code) {
         return new AppException(HttpStatus.CONFLICT, code);
+    }
+
+    public static AppException conflict(String code, Map<String, String> meta) {
+        return new AppException(HttpStatus.CONFLICT, code, null, meta);
     }
 
     public static AppException payloadTooLarge(String code) {

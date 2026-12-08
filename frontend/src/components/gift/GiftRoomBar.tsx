@@ -7,7 +7,9 @@ import type {
     WalletState,
 } from "../../types/room";
 import type { User } from "../../types/user";
+import { useOptionalPlayerAuth } from "../../context/PlayerAuthContext";
 import PixelIcon from "../ui/PixelIcon";
+import type { GiftShopTab } from "./GiftShopModal";
 
 interface GiftRoomBarProps {
     roomId: string;
@@ -18,7 +20,7 @@ interface GiftRoomBarProps {
     wallet: WalletState | null;
     catalog: GiftCatalogResponse | null;
     onWalletChange: (wallet: WalletState) => void;
-    onOpenShop: (tab: "checkin" | "shop") => void;
+    onOpenShop: (tab: GiftShopTab) => void;
     onNotify: (type: "success" | "error", text: string) => void;
 }
 
@@ -34,8 +36,35 @@ export default function GiftRoomBar({
     onOpenShop,
     onNotify,
 }: GiftRoomBarProps) {
+    const auth = useOptionalPlayerAuth();
+    const isGuestLocked = Boolean(auth && !auth.player);
     const [selectedTargetId, setSelectedTargetId] = useState<string>("AUTO");
     const [sendingGiftId, setSendingGiftId] = useState<string | null>(null);
+
+    if (isGuestLocked) {
+        return (
+            <section className="kb-gift-bar kb-gift-bar--guest" aria-label="Tặng quà sân khấu dành cho tài khoản">
+                <div className="kb-gift-guest-cta">
+                    <span>
+                        🎁 <strong>Khách chơi nhanh:</strong> Đăng ký tài khoản 10 giây để nhận 2 Hoa Hồng Free, điểm danh 7 ngày &amp; tặng quà sân khấu!
+                    </span>
+                    <button
+                        type="button"
+                        className="pbtn pbtn--primary pbtn--sm"
+                        onClick={() =>
+                            auth?.openAuthModal(
+                                "register",
+                                "Đăng ký ngay để nhận 2 Hoa Hồng Free, thả quà cổ vũ ca sĩ và kết bạn trong phòng!"
+                            )
+                        }
+                    >
+                        <PixelIcon name="sparkles" size={14} />
+                        Đăng ký / Đăng nhập
+                    </button>
+                </div>
+            </section>
+        );
+    }
 
     const resolveTarget = (): { targetUserId: string; targetName: string } => {
         if (selectedTargetId === "ALL") {

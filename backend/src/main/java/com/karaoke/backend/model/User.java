@@ -16,9 +16,17 @@ public class User {
     private boolean isHost;
     @JsonProperty("isReady")
     private boolean isReady;
-    private String badge = "NONE"; // NONE | VIP_HOST | SUPPORTER
+    private String badge = "NONE"; // NONE | VIP_HOST | SUPPORTER | PREMIUM
+    private String accountId;
+    private String avatarUrl;
+    @JsonProperty("isGuest")
+    private boolean isGuest = true;
 
     public User(String userId, String userName, int score, boolean isHost, boolean isReady) {
-        this(userId, userName, score, isHost, isReady, "NONE");
+        this(userId, userName, score, isHost, isReady, "NONE", null, null, true);
+    }
+
+    public User(String userId, String userName, int score, boolean isHost, boolean isReady, String badge) {
+        this(userId, userName, score, isHost, isReady, badge, null, null, true);
     }
 }

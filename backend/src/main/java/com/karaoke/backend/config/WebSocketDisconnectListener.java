@@ -3,9 +3,11 @@ package com.karaoke.backend.config;
 import com.karaoke.backend.model.GameState;
 import com.karaoke.backend.model.Room;
 import com.karaoke.backend.service.GameService;
+import com.karaoke.backend.service.PlayerPresenceRegistry;
 import com.karaoke.backend.service.PresenceRegistry;
 import com.karaoke.backend.service.RoomService;
 import jakarta.annotation.PreDestroy;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
@@ -23,6 +25,7 @@ public class WebSocketDisconnectListener {
     private static final long RECONNECT_GRACE_IN_GAME_MILLIS = 60_000L;
 
     private final PresenceRegistry presenceRegistry;
+    private final PlayerPresenceRegistry playerPresenceRegistry;
     private final RoomService roomService;
     private final GameService gameService;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -33,13 +36,23 @@ public class WebSocketDisconnectListener {
 
     public WebSocketDisconnectListener(PresenceRegistry presenceRegistry, RoomService roomService,
             GameService gameService) {
+        this(presenceRegistry, null, roomService, gameService);
+    }
+
+    @Autowired
+    public WebSocketDisconnectListener(PresenceRegistry presenceRegistry, PlayerPresenceRegistry playerPresenceRegistry,
+            RoomService roomService, GameService gameService) {
         this.presenceRegistry = presenceRegistry;
+        this.playerPresenceRegistry = playerPresenceRegistry;
         this.roomService = roomService;
         this.gameService = gameService;
     }
 
     @EventListener
     public void handleDisconnect(SessionDisconnectEvent event) {
+        if (playerPresenceRegistry != null) {
+            playerPresenceRegistry.unregisterSession(event.getSessionId());
+        }
         PresenceRegistry.PresenceInfo info = presenceRegistry.remove(event.getSessionId());
         if (info == null) {
             return;

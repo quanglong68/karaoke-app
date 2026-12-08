@@ -2,6 +2,7 @@ import SockJS from "sockjs-client";
 import Stomp from "stompjs";
 import type { SocketMessage } from "../types/socket";
 import { WS_ENDPOINT } from "../constants/api";
+import { storage } from "../utils/storage";
 
 interface StompFrame {
     body: string;
@@ -128,8 +129,17 @@ const openConnection = () => {
     client.debug = () => { };
     stompClient = client;
 
+    const playerToken = storage.getPlayerToken();
+    const connectHeaders: Record<string, string> = {
+        roomId: currentRoomId,
+        sessionToken: currentToken,
+    };
+    if (playerToken) {
+        connectHeaders.playerToken = playerToken;
+    }
+
     client.connect(
-        { roomId: currentRoomId, sessionToken: currentToken },
+        connectHeaders,
         () => {
             if (stompClient !== client) {
                 return;

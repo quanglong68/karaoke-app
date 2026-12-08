@@ -1,6 +1,7 @@
 package com.karaoke.backend.service;
 
 import com.cloudinary.Cloudinary;
+import com.cloudinary.Transformation;
 import com.cloudinary.utils.ObjectUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,6 +53,33 @@ public class CloudinaryMediaService {
 
     public String uploadAudio(Path filePath, String folder) throws IOException {
         return upload(filePath, folder, "auto");
+    }
+
+    public String uploadAvatar(byte[] imageBytes, String publicIdPrefix) throws IOException {
+        if (cloudinary == null) {
+            throw new IllegalStateException("CLOUDINARY_NOT_CONFIGURED");
+        }
+        Map<?, ?> uploadResult = cloudinary.uploader().upload(imageBytes, ObjectUtils.asMap(
+                "folder", "karaoke/avatars",
+                "public_id", publicIdPrefix,
+                "resource_type", "image",
+                "overwrite", true,
+                "unique_filename", true,
+                "transformation", new Transformation<>()
+                        .width(256)
+                        .height(256)
+                        .crop("fill")
+                        .gravity("face")
+                        .quality("auto")
+                        .fetchFormat("auto"),
+                "connect_timeout", UPLOAD_CONNECT_TIMEOUT_MS,
+                "connection_request_timeout", UPLOAD_CONNECT_TIMEOUT_MS,
+                "timeout", 60_000));
+        Object secureUrl = uploadResult.get("secure_url");
+        if (!(secureUrl instanceof String)) {
+            throw new IllegalStateException("UPLOAD_FAILED");
+        }
+        return (String) secureUrl;
     }
 
     public boolean deleteByUrl(String url) {

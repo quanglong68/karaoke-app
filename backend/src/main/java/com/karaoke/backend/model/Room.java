@@ -19,6 +19,8 @@ public class Room {
     /** Snapshot of the admin config taken when the room was created. */
     private GameSettings settings;
     private boolean vipRoom = false;
+    private String ownerAccountId;
+    private String ownerPassCode;
 
     private String currentVideoId;
     private User currentPerformanceUser;

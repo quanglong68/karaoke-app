@@ -8,6 +8,7 @@ import type {
 } from "../types/room";
 import { API_BASE_URL } from "../constants/api";
 import { attachSleepDetection } from "./serverSleepEvents";
+import { playerAuthHeaders } from "./playerAuthService";
 
 const API = attachSleepDetection(
     axios.create({
@@ -22,31 +23,44 @@ export const giftService = {
         return response.data;
     },
     initWallet: async (walletCode?: string | null, displayName?: string | null): Promise<WalletState> => {
-        const response = await API.post<WalletState>("/api/gifts/wallet/init", {
-            walletCode: walletCode || null,
-            displayName: displayName || null,
-        });
+        const response = await API.post<WalletState>(
+            "/api/gifts/wallet/init",
+            {
+                walletCode: walletCode || null,
+                displayName: displayName || null,
+            },
+            { headers: playerAuthHeaders() }
+        );
         return response.data;
     },
     lookupWallet: async (walletCode: string): Promise<WalletState> => {
         const response = await API.get<WalletState>(
-            `/api/gifts/wallet/${encodeURIComponent(walletCode.trim().toUpperCase())}`
+            `/api/gifts/wallet/${encodeURIComponent(walletCode.trim().toUpperCase())}`,
+            { headers: playerAuthHeaders() }
         );
         return response.data;
     },
     checkin: async (walletCode: string, displayName?: string | null): Promise<CheckinResponse> => {
-        const response = await API.post<CheckinResponse>("/api/gifts/checkin", {
-            walletCode,
-            displayName: displayName || null,
-        });
+        const response = await API.post<CheckinResponse>(
+            "/api/gifts/checkin",
+            {
+                walletCode,
+                displayName: displayName || null,
+            },
+            { headers: playerAuthHeaders() }
+        );
         return response.data;
     },
     buyGift: async (walletCode: string, giftId: string, quantity = 1): Promise<BuyGiftResponse> => {
-        const response = await API.post<BuyGiftResponse>("/api/gifts/buy", {
-            walletCode,
-            giftId,
-            quantity,
-        });
+        const response = await API.post<BuyGiftResponse>(
+            "/api/gifts/buy",
+            {
+                walletCode,
+                giftId,
+                quantity,
+            },
+            { headers: playerAuthHeaders() }
+        );
         return response.data;
     },
     sendGift: async (payload: {
@@ -59,10 +73,14 @@ export const giftService = {
         giftId: string;
         quantity?: number;
     }): Promise<SendGiftResponse> => {
-        const response = await API.post<SendGiftResponse>("/api/gifts/send", {
-            ...payload,
-            quantity: payload.quantity ?? 1,
-        });
+        const response = await API.post<SendGiftResponse>(
+            "/api/gifts/send",
+            {
+                ...payload,
+                quantity: payload.quantity ?? 1,
+            },
+            { headers: playerAuthHeaders() }
+        );
         return response.data;
     },
 };

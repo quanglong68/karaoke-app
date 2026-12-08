@@ -6,10 +6,13 @@ import com.karaoke.backend.model.GameSettings;
 import com.karaoke.backend.model.Room;
 import com.karaoke.backend.persistence.PaymentOrderEntity;
 import com.karaoke.backend.persistence.PaymentOrderRepository;
+import com.karaoke.backend.persistence.PlayerAccountEntity;
+import com.karaoke.backend.persistence.PlayerAccountRepository;
 import com.karaoke.backend.persistence.SupporterPassEntity;
 import com.karaoke.backend.persistence.SupporterPassRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -77,20 +80,32 @@ public class SupportPaymentService {
             String payerName,
             String message,
             String roomId,
-            String walletCode) {
+            String walletCode,
+            String purpose) { // DONATE_DEV | TOPUP_MICXU
         public CreateSupportOrderRequest(
                 String orderType,
                 Integer amountVnd,
                 String payerName,
                 String message,
                 String roomId) {
-            this(orderType, amountVnd, payerName, message, roomId, null);
+            this(orderType, amountVnd, payerName, message, roomId, null, null);
+        }
+
+        public CreateSupportOrderRequest(
+                String orderType,
+                Integer amountVnd,
+                String payerName,
+                String message,
+                String roomId,
+                String walletCode) {
+            this(orderType, amountVnd, payerName, message, roomId, walletCode, null);
         }
     }
 
     public record SupportOrderDto(
             String orderCode,
             String orderType,
+            String purpose,
             int amountVnd,
             String payerName,
             String status,
@@ -104,6 +119,7 @@ public class SupportPaymentService {
             int grantedHours,
             int grantedCoins,
             String walletCode,
+            boolean guestDonation,
             OffsetDateTime expiresAt,
             OffsetDateTime passExpiresAt) {
     }
@@ -136,6 +152,7 @@ public class SupportPaymentService {
     private final SepayProperties sepayProperties;
     private final RoomService roomService;
     private final GiftWalletService giftWalletService;
+    private final PlayerAccountRepository playerAccountRepository;
 
     public SupportPaymentService(
             PaymentOrderRepository paymentOrderRepository,
@@ -144,12 +161,26 @@ public class SupportPaymentService {
             SepayProperties sepayProperties,
             RoomService roomService,
             GiftWalletService giftWalletService) {
+        this(paymentOrderRepository, supporterPassRepository, gameConfigService,
+                sepayProperties, roomService, giftWalletService, null);
+    }
+
+    @Autowired
+    public SupportPaymentService(
+            PaymentOrderRepository paymentOrderRepository,
+            SupporterPassRepository supporterPassRepository,
+            GameConfigService gameConfigService,
+            SepayProperties sepayProperties,
+            RoomService roomService,
+            GiftWalletService giftWalletService,
+            PlayerAccountRepository playerAccountRepository) {
         this.paymentOrderRepository = paymentOrderRepository;
         this.supporterPassRepository = supporterPassRepository;
         this.gameConfigService = gameConfigService;
         this.sepayProperties = sepayProperties;
         this.roomService = roomService;
         this.giftWalletService = giftWalletService;
+        this.playerAccountRepository = playerAccountRepository;
     }
 
     @Transactional(readOnly = true)
@@ -318,9 +349,11 @@ public class SupportPaymentService {
 
     @Transactional
     public SupportOrderDto createOrder(CreateSupportOrderRequest request) {
-        if (!sepayProperties.isConfigured()) {
-            throw AppException.unavailable("SEPAY_NOT_CONFIGURED");
-        }
+        return createOrder(request, null);
+    }
+
+    @Transactional
+    public SupportOrderDto createOrder(CreateSupportOrderRequest request, PlayerAccountEntity account) {
         if (request == null) {
             throw AppException.badRequest("INVALID_ORDER_TYPE");
         }
@@ -329,6 +362,19 @@ public class SupportPaymentService {
                 : request.orderType().trim().toUpperCase(Locale.ROOT);
         if (!"PARTY_PASS".equals(type) && !"TIP".equals(type) && !"DONATE".equals(type)) {
             throw AppException.badRequest("INVALID_ORDER_TYPE");
+        }
+
+        String purpose = request.purpose() == null || request.purpose().isBlank()
+                ? "DONATE_DEV"
+                : request.purpose().trim().toUpperCase(Locale.ROOT);
+        if (!"DONATE_DEV".equals(purpose) && !"TOPUP_MICXU".equals(purpose)) {
+            throw AppException.badRequest("INVALID_ORDER_TYPE");
+        }
+        if ("TOPUP_MICXU".equals(purpose) && account == null) {
+            throw AppException.unauthorized("AUTH_REQUIRED");
+        }
+        if (!sepayProperties.isConfigured()) {
+            throw AppException.unavailable("SEPAY_NOT_CONFIGURED");
         }
 
         GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
@@ -345,18 +391,25 @@ public class SupportPaymentService {
             amount = 10_000;
         }
 
-        String payerName = (request.payerName() == null || request.payerName().trim().isEmpty())
-                ? "Ẩn danh hảo tâm"
-                : sanitizeText(request.payerName(), 32, "USER_NAME_INVALID");
+        String rawPayerName = (request.payerName() == null || request.payerName().trim().isEmpty())
+                ? (account != null ? account.getDisplayName() : "Ẩn danh hảo tâm")
+                : request.payerName();
+        String payerName = sanitizeText(rawPayerName, 32, "USER_NAME_INVALID");
         String message = (request.message() != null && !request.message().isBlank())
                 ? sanitizeOptional(request.message(), 140)
                 : null;
         String roomId = (request.roomId() != null && !request.roomId().isBlank())
                 ? sanitizeOptional(request.roomId(), 32)
                 : null;
-        String walletCode = (request.walletCode() != null && !request.walletCode().isBlank())
-                ? sanitizeOptional(request.walletCode().toUpperCase(Locale.ROOT), 12)
-                : null;
+        String walletCode = account != null
+                ? account.getWalletCode()
+                : ((request.walletCode() != null && !request.walletCode().isBlank())
+                        ? sanitizeOptional(request.walletCode().toUpperCase(Locale.ROOT), 12)
+                        : null);
+        boolean isGuestDevGift = account == null
+                && "DONATE_DEV".equals(purpose)
+                && "DONATE".equals(type)
+                && walletCode == null;
 
         OffsetDateTime now = OffsetDateTime.now();
         String prefix = "PARTY_PASS".equals(type) ? "KRKPASS" : ("TIP".equals(type) ? "KRKTIP" : "KRKDON");
@@ -365,12 +418,14 @@ public class SupportPaymentService {
         PaymentOrderEntity order = new PaymentOrderEntity();
         order.setOrderCode(orderCode);
         order.setOrderType(type);
+        order.setPurpose(purpose);
+        order.setAccountId(account != null ? account.getId() : null);
         order.setAmountVnd(amount);
         order.setPayerName(payerName);
         order.setMessage(message);
         order.setRoomId(roomId);
         order.setWalletCode(walletCode);
-        order.setCoinsGranted(GiftCatalog.calculateDonateCoins(amount));
+        order.setCoinsGranted(isGuestDevGift ? 0 : GiftCatalog.calculateDonateCoins(amount));
         order.setStatus("PENDING");
         order.setCreatedAt(now);
         order.setExpiresAt(now.plusMinutes(ORDER_EXPIRY_MINUTES));
@@ -474,18 +529,44 @@ public class SupportPaymentService {
         GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
         int grantedHours = calculateGrantedHours(effectiveAmount, cfg);
         int grantedDays = calculateGrantedDays(effectiveAmount, cfg);
-        int grantedCoins = GiftCatalog.calculateDonateCoins(effectiveAmount);
-        OffsetDateTime passExpiresAt = now.plusHours(grantedHours);
 
-        String creditedWalletCode = giftWalletService.creditDonationCoins(
-                order.getWalletCode(), order.getPayerName(), grantedCoins);
+        boolean hasAccount = order.getAccountId() != null && !order.getAccountId().isBlank();
+        boolean isGuestDevGift = !hasAccount
+                && "DONATE_DEV".equalsIgnoreCase(order.getPurpose())
+                && "DONATE".equalsIgnoreCase(order.getOrderType())
+                && (order.getWalletCode() == null || order.getWalletCode().isBlank());
 
-        // Every donation >= 3k grants full Room Host VIP rights; >= 50k (or #1 donor) upgrades badge to PREMIUM!
+        int grantedCoins = isGuestDevGift ? 0 : GiftCatalog.calculateDonateCoins(effectiveAmount);
+        String creditedWalletCode = null;
+        if (!isGuestDevGift) {
+            creditedWalletCode = giftWalletService.creditDonationCoins(
+                    order.getWalletCode(), order.getPayerName(), grantedCoins);
+        }
+
         long currentTopAmount = currentHighestDonationVnd();
         long donorCumulative = effectiveAmount + existingDonorTotalVnd(order.getPayerName());
         boolean isPremium = effectiveAmount >= PREMIUM_THRESHOLD_VND || donorCumulative >= currentTopAmount;
-        String passType = isPremium ? "PREMIUM" : "PARTY_PASS";
 
+        // Authenticated accounts earn MicXu directly (buy VIP Room Passes with MicXu!) & PREMIUM badge if >= 50k.
+        // Guest "Bố thí cho Dev cute" grants gratitude leaderboard entry without issuing a shareable VIP room pass.
+        // Legacy PARTY_PASS / TIP / unbound wallet orders keep issuing a pass code for full backwards compatibility.
+        String passType;
+        if (hasAccount) {
+            passType = isPremium ? "PREMIUM" : "SUPPORTER";
+            if (isPremium && playerAccountRepository != null) {
+                playerAccountRepository.findByIdForUpdate(order.getAccountId()).ifPresent(acc -> {
+                    acc.setPremium(true);
+                    acc.setUpdatedAt(now);
+                    playerAccountRepository.save(acc);
+                });
+            }
+        } else if (isGuestDevGift) {
+            passType = "SUPPORTER";
+        } else {
+            passType = isPremium ? "PREMIUM" : "PARTY_PASS";
+        }
+
+        OffsetDateTime passExpiresAt = now.plusHours(grantedHours);
         String passCode = generateUniquePassCode();
         SupporterPassEntity pass = new SupporterPassEntity();
         pass.setPassCode(passCode);
@@ -494,6 +575,7 @@ public class SupportPaymentService {
         pass.setAmountVnd(effectiveAmount);
         pass.setMessage(order.getMessage());
         pass.setWalletCode(creditedWalletCode);
+        pass.setAccountId(order.getAccountId());
         pass.setCreatedAt(now);
         pass.setExpiresAt(passExpiresAt);
         supporterPassRepository.save(pass);
@@ -503,25 +585,26 @@ public class SupportPaymentService {
         order.setCoinsGranted(grantedCoins);
         order.setStatus("PAID");
         order.setPaidAt(now);
-        order.setPassCode(passCode);
+        order.setPassCode((hasAccount || isGuestDevGift) ? null : passCode);
         order.setSepayRef(payload.referenceCode());
         paymentOrderRepository.save(order);
 
-        if (order.getRoomId() != null) {
+        if (order.getRoomId() != null && !isGuestDevGift && isRoomHostPass(passType)) {
             upgradeActiveRoomLive(order.getRoomId(), cfg.maxPlayers(), isPremium ? "PREMIUM" : "VIP_HOST");
         }
 
-        log.info("Processed SePay support order {} ({}, {} VND -> {} days / {}h, +{} MicXu -> wallet {}) -> pass {}",
-                order.getOrderCode(), passType, effectiveAmount, grantedDays, grantedHours, grantedCoins, creditedWalletCode, passCode);
-        return Map.of(
-                "success", true,
-                "passCode", passCode,
-                "passType", passType,
-                "grantedDays", grantedDays,
-                "grantedHours", grantedHours,
-                "coinsGranted", grantedCoins,
-                "walletCode", creditedWalletCode
-        );
+        log.info("Processed SePay support order {} (purpose={}, account={}, {} VND -> +{} MicXu)",
+                order.getOrderCode(), order.getPurpose(),
+                hasAccount ? order.getAccountId() : "guest", effectiveAmount, grantedCoins);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("passCode", order.getPassCode() != null ? order.getPassCode() : "");
+        result.put("passType", passType);
+        result.put("grantedDays", grantedDays);
+        result.put("grantedHours", grantedHours);
+        result.put("coinsGranted", grantedCoins);
+        result.put("walletCode", creditedWalletCode != null ? creditedWalletCode : "");
+        return result;
     }
 
     private long currentHighestDonationVnd() {
@@ -592,12 +675,19 @@ public class SupportPaymentService {
         GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
         int grantedDays = calculateGrantedDays(order.getAmountVnd(), cfg);
         int grantedHours = calculateGrantedHours(order.getAmountVnd(), cfg);
-        int grantedCoins = order.getCoinsGranted() > 0
-                ? order.getCoinsGranted()
-                : GiftCatalog.calculateDonateCoins(order.getAmountVnd());
+        boolean isGuestDevGift = (order.getAccountId() == null || order.getAccountId().isBlank())
+                && "DONATE_DEV".equalsIgnoreCase(order.getPurpose())
+                && "DONATE".equalsIgnoreCase(order.getOrderType())
+                && (order.getWalletCode() == null || order.getWalletCode().isBlank());
+        int grantedCoins = isGuestDevGift
+                ? 0
+                : (order.getCoinsGranted() > 0
+                        ? order.getCoinsGranted()
+                        : GiftCatalog.calculateDonateCoins(order.getAmountVnd()));
         return new SupportOrderDto(
                 order.getOrderCode(),
                 order.getOrderType(),
+                order.getPurpose() != null ? order.getPurpose() : "DONATE_DEV",
                 order.getAmountVnd(),
                 order.getPayerName(),
                 effectiveStatus,
@@ -611,6 +701,7 @@ public class SupportPaymentService {
                 grantedHours,
                 grantedCoins,
                 order.getWalletCode(),
+                isGuestDevGift,
                 order.getExpiresAt(),
                 pass != null ? pass.getExpiresAt() : null
         );

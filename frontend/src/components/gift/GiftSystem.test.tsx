@@ -85,7 +85,7 @@ describe("Hệ thống Quà Tặng, Điểm Danh 7 Ngày & Hiệu Ứng Sân Kh�
             expect(screen.getByText(/Điểm danh Ngày 1 thành công/i)).toBeInTheDocument();
         });
 
-        fireEvent.click(screen.getByRole("tab", { name: /Cửa hàng Quà Sân Khấu/i }));
+        fireEvent.click(screen.getByRole("tab", { name: /Cửa hàng Quà/i }));
         expect(screen.getByText("Pháo Hoa Rực Rỡ")).toBeInTheDocument();
         const buyButtons = screen.getAllByRole("button", { name: "Mua x1" });
         fireEvent.click(buyButtons[1]); // Fireworks

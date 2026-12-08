@@ -108,6 +108,7 @@ export interface SupportSummary {
 export interface SupportOrder {
   orderCode: string;
   orderType: "DONATE" | "PARTY_PASS" | "TIP" | string;
+  purpose?: "DONATE_DEV" | "TOPUP_MICXU" | string;
   amountVnd: number;
   payerName: string;
   status: "PENDING" | "PAID" | "EXPIRED" | string;
@@ -116,11 +117,12 @@ export interface SupportOrder {
   accountNumber: string;
   accountName: string;
   passCode: string | null;
-  passType: "PREMIUM" | "PARTY_PASS" | "SUPPORTER_CROWN" | string | null;
+  passType: "PREMIUM" | "PARTY_PASS" | "SUPPORTER_CROWN" | "SUPPORTER" | string | null;
   grantedDays?: number;
   grantedHours?: number;
   grantedCoins?: number;
   walletCode?: string | null;
+  guestDonation?: boolean;
   expiresAt: string;
   passExpiresAt: string | null;
 }

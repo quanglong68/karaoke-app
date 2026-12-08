@@ -1,0 +1,148 @@
+package com.karaoke.backend.controller;
+
+import com.karaoke.backend.exception.AppException;
+import com.karaoke.backend.persistence.PlayerAccountEntity;
+import com.karaoke.backend.service.ClientIpResolver;
+import com.karaoke.backend.service.GoogleIdTokenVerifierService;
+import com.karaoke.backend.service.PlayerAuthService;
+import com.karaoke.backend.service.PlayerCatalog;
+import com.karaoke.backend.service.RateLimitService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+public class PlayerAuthController {
+
+    private static final int AUTH_LIMIT = 20;
+    private static final int READ_LIMIT = 90;
+    private static final int MUTATE_LIMIT = 30;
+    private static final int AVATAR_LIMIT = 10;
+    private static final long WINDOW_MILLIS = 60_000L;
+
+    public record PlayerPublicConfigDto(
+            String googleClientId,
+            List<PlayerCatalog.AvatarPresetDto> avatarPresets,
+            List<PlayerCatalog.VipPackageDto> vipPackages) {
+    }
+
+    private final PlayerAuthService playerAuthService;
+    private final GoogleIdTokenVerifierService googleVerifier;
+    private final RateLimitService rateLimitService;
+    private final ClientIpResolver clientIpResolver;
+
+    public PlayerAuthController(
+            PlayerAuthService playerAuthService,
+            GoogleIdTokenVerifierService googleVerifier,
+            RateLimitService rateLimitService,
+            ClientIpResolver clientIpResolver) {
+        this.playerAuthService = playerAuthService;
+        this.googleVerifier = googleVerifier;
+        this.rateLimitService = rateLimitService;
+        this.clientIpResolver = clientIpResolver;
+    }
+
+    @GetMapping("/api/players/config")
+    public PlayerPublicConfigDto getConfig(HttpServletRequest request) {
+        enforceRateLimit(request, "player-config", READ_LIMIT);
+        return new PlayerPublicConfigDto(
+                googleVerifier.getGoogleClientId(),
+                PlayerCatalog.avatarPresets(),
+                PlayerCatalog.vipPackages()
+        );
+    }
+
+    @PostMapping("/api/auth/register")
+    public PlayerAuthService.AuthResponseDto register(
+            @RequestBody(required = false) PlayerAuthService.RegisterRequest body,
+            HttpServletRequest request) {
+        enforceRateLimit(request, "player-register", AUTH_LIMIT);
+        return playerAuthService.register(body, clientIpResolver.resolve(request), request.getHeader("User-Agent"));
+    }
+
+    @PostMapping("/api/auth/login")
+    public PlayerAuthService.AuthResponseDto login(
+            @RequestBody(required = false) PlayerAuthService.LoginRequest body,
+            HttpServletRequest request) {
+        enforceRateLimit(request, "player-login", AUTH_LIMIT);
+        return playerAuthService.login(body, clientIpResolver.resolve(request), request.getHeader("User-Agent"));
+    }
+
+    @PostMapping("/api/auth/google")
+    public PlayerAuthService.AuthResponseDto loginWithGoogle(
+            @RequestBody(required = false) PlayerAuthService.GoogleLoginRequest body,
+            HttpServletRequest request) {
+        enforceRateLimit(request, "player-google", AUTH_LIMIT);
+        return playerAuthService.loginWithGoogle(body, clientIpResolver.resolve(request), request.getHeader("User-Agent"));
+    }
+
+    @GetMapping("/api/auth/me")
+    public PlayerAuthService.PlayerProfileDto me(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            HttpServletRequest request) {
+        enforceRateLimit(request, "player-me", READ_LIMIT);
+        PlayerAccountEntity player = playerAuthService.requirePlayer(authHeader);
+        return playerAuthService.getProfile(player.getId());
+    }
+
+    @PostMapping("/api/auth/logout")
+    public Map<String, Boolean> logout(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            HttpServletRequest request) {
+        enforceRateLimit(request, "player-logout", MUTATE_LIMIT);
+        playerAuthService.logout(authHeader);
+        return Map.of("ok", true);
+    }
+
+    @PutMapping("/api/auth/profile")
+    public PlayerAuthService.PlayerProfileDto updateProfile(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody(required = false) PlayerAuthService.UpdateProfileRequest body,
+            HttpServletRequest request) {
+        enforceRateLimit(request, "player-profile", MUTATE_LIMIT);
+        PlayerAccountEntity player = playerAuthService.requirePlayer(authHeader);
+        return playerAuthService.updateProfile(player.getId(), body);
+    }
+
+    @PostMapping("/api/auth/avatar")
+    public PlayerAuthService.PlayerProfileDto uploadAvatar(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam("file") MultipartFile file,
+            HttpServletRequest request) {
+        enforceRateLimit(request, "player-avatar", AVATAR_LIMIT);
+        PlayerAccountEntity player = playerAuthService.requirePlayer(authHeader);
+        return playerAuthService.uploadAvatar(player.getId(), file);
+    }
+
+    @PutMapping("/api/auth/password")
+    public PlayerAuthService.ChangePasswordResponseDto changePassword(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody(required = false) PlayerAuthService.ChangePasswordRequest body,
+            HttpServletRequest request) {
+        enforceRateLimit(request, "player-password", AUTH_LIMIT);
+        PlayerAccountEntity player = playerAuthService.requirePlayer(authHeader);
+        return playerAuthService.changePassword(
+                player.getId(), body, clientIpResolver.resolve(request), request.getHeader("User-Agent"));
+    }
+
+    @PostMapping("/api/auth/vip-pass/buy")
+    public PlayerAuthService.BuyVipPassResponseDto buyVipPass(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody(required = false) PlayerAuthService.BuyVipPassRequest body,
+            HttpServletRequest request) {
+        enforceRateLimit(request, "player-vip-buy", MUTATE_LIMIT);
+        PlayerAccountEntity player = playerAuthService.requirePlayer(authHeader);
+        return playerAuthService.buyVipPassWithCoins(player.getId(), body);
+    }
+
+    private void enforceRateLimit(HttpServletRequest request, String action, int limit) {
+        String key = action + ":" + clientIpResolver.resolve(request);
+        RateLimitService.Decision decision = rateLimitService.check(key, limit, WINDOW_MILLIS);
+        if (!decision.allowed()) {
+            throw AppException.tooManyRequests("RATE_LIMITED", decision.retryAfterSeconds());
+        }
+    }
+}
