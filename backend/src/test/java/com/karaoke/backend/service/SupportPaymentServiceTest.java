@@ -39,8 +39,8 @@ class SupportPaymentServiceTest {
     @Test
     void partyPassWebhookIssues32HourPassAndUpgradesActiveRoom() {
         var zeroSummary = supportPaymentService.getSummary();
-        assertTrue(zeroSummary.monthlyRaisedVnd() >= 80_000L,
-                "Social proof baseline must reflect seeded Top 3 (50k + 20k + 10k)");
+        assertEquals(80_000L, zeroSummary.monthlyRaisedVnd(),
+                "Social proof baseline must equal exact sum of seeded Top 3 (50k + 20k + 10k = 80k)");
         assertTrue(zeroSummary.sleepCompensationNote().contains("01:00 – 07:00"),
                 "Sleep compensation note must match frontend 01:00 – 07:00 schedule");
         assertFalse(zeroSummary.topSupporters().isEmpty());

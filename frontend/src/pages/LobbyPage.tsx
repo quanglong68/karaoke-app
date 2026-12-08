@@ -652,10 +652,6 @@ export default function LobbyPage() {
 
                     <SupporterTipBox
                         playerName={userName}
-                        onOpenVipShop={() => {
-                            setGiftShopTab("vip");
-                            setGiftShopOpen(true);
-                        }}
                         onPassChanged={(code, type) => {
                             setPassCode(code);
                             setPassType(type);

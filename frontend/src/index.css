@@ -464,8 +464,10 @@ textarea.p-input {
 
 .p-modal {
   width: min(540px, 94vw);
-  max-height: 90vh;
-  overflow: auto;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--panel);
   border: var(--border-w) solid var(--ink);
   border-radius: var(--radius);
@@ -485,8 +487,7 @@ textarea.p-input {
   padding: 12px 16px;
   background: var(--paper-2);
   border-bottom: var(--border-w) solid var(--ink);
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: 2;
 }
 
@@ -496,9 +497,14 @@ textarea.p-input {
 }
 
 .p-modal-body {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
   padding: 16px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
 }
 
 .p-modal-actions {
@@ -507,8 +513,7 @@ textarea.p-input {
   flex-wrap: wrap;
   gap: 10px;
   padding: 12px 16px 16px;
-  position: sticky;
-  bottom: 0;
+  flex-shrink: 0;
   z-index: 2;
   background: var(--panel);
 }
@@ -4118,9 +4123,7 @@ input[type="file"].p-input::file-selector-button {
 .kb-qr-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  max-height: 82vh;
-  overflow-y: auto;
+  gap: 12px;
 }
 
 .kb-solo-head {
@@ -4485,7 +4488,7 @@ input[type="file"].p-input::file-selector-button {
   padding: clamp(10px, 2vw, 22px);
   background: rgba(34, 22, 32, 0.68);
   backdrop-filter: blur(5px);
-  overflow-y: auto;
+  overflow: hidden;
   animation: fadeIn 180ms ease;
 }
 
@@ -4790,7 +4793,9 @@ input[type="file"].p-input::file-selector-button {
   flex-shrink: 0;
   border: 2px solid var(--ink);
   border-radius: 8px;
-  font-family: var(--font-pixel);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
   font-size: 0.78rem;
   font-weight: 800;
   background: var(--panel);
@@ -4850,13 +4855,15 @@ input[type="file"].p-input::file-selector-button {
 }
 
 .kb-donor-amount {
-  font-family: var(--font-pixel);
-  font-size: 0.84rem;
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
   font-weight: 800;
+  letter-spacing: -0.01em;
   color: var(--ink);
   flex-shrink: 0;
-  padding: 4px 8px;
-  background: rgba(255, 255, 255, 0.72);
+  padding: 4px 9px;
+  background: rgba(255, 255, 255, 0.78);
   border: 1.5px solid var(--ink);
   border-radius: 6px;
 }
@@ -5156,10 +5163,7 @@ input[type="file"].p-input::file-selector-button {
 .kb-gift-modal-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  max-height: 78vh;
-  overflow-y: auto;
-  padding-right: 2px;
+  gap: 12px;
 }
 
 .kb-wallet-banner {
@@ -6893,13 +6897,26 @@ input[type="file"].p-input::file-selector-button {
 .kb-confirm-scrim {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 1650;
   background: rgba(45, 34, 52, 0.56);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
+}
+
+.kb-confirm-scrim--top {
+  z-index: 1700;
+}
+
+.kb-confirm-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+  width: 100%;
 }
 
 .kb-confirm-dialog {
@@ -6957,15 +6974,372 @@ input[type="file"].p-input::file-selector-button {
   }
 }
 
-@media (max-width: 600px) {
-  .lobby-mode-grid,
-  .kb-welcome-form-pair,
-  .kb-lobby-wallet-card__actions--grid {
+@media (max-width: 640px) {
+  .lobby-page {
+    padding: 10px 10px 24px;
+    align-items: flex-start;
+  }
+
+  .lobby-stack {
+    gap: 12px;
+  }
+
+  .lobby-card-body--centered {
+    padding: 14px 12px;
+    gap: 12px;
+  }
+
+  .lobby-title {
+    font-size: clamp(1.45rem, 6.4vw, 1.9rem);
+  }
+
+  .lobby-subtitle {
+    font-size: 0.86rem;
+  }
+
+  .lobby-name-zone {
+    gap: 6px;
+  }
+
+  .lobby-create-row {
     grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .lobby-mode-grid,
+  .kb-welcome-form-pair {
+    grid-template-columns: 1fr;
+    gap: 8px;
   }
 
   .kb-welcome-guest-row {
     grid-template-columns: 1fr;
+  }
+
+  .kb-welcome-brand {
+    padding: 16px 14px;
+    gap: 8px;
+  }
+
+  .kb-welcome-mascot svg {
+    width: 78px;
+    height: 78px;
+  }
+
+  .kb-welcome-auth {
+    padding: 14px 12px;
+    gap: 10px;
+  }
+
+  /* Compact Left Wallet Bento on Phone */
+  .kb-lobby-wallet-body {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .kb-wallet-stat-grid {
+    gap: 6px;
+  }
+
+  .kb-wallet-stat-tile {
+    padding: 8px 4px;
+    gap: 2px;
+  }
+
+  .kb-wallet-stat-tile__val {
+    font-size: 0.9rem;
+  }
+
+  .kb-wallet-stat-tile__lbl {
+    font-size: 0.7rem;
+  }
+
+  .kb-streak-dots {
+    gap: 4px;
+  }
+
+  .kb-streak-dot {
+    height: 26px;
+    font-size: 0.68rem;
+  }
+
+  .kb-lobby-wallet-card__actions--grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .kb-lobby-wallet-card__actions--grid .pbtn {
+    padding: 7px 4px;
+    font-size: 0.75rem;
+    min-height: 36px;
+    gap: 4px;
+  }
+
+  /* Compact Donate Card on Phone */
+  .kb-support-body {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .kb-support-story {
+    font-size: 0.84rem;
+    line-height: 1.4;
+  }
+
+  .kb-donor-board {
+    padding: 8px;
+  }
+
+  .kb-donor-row {
+    padding: 7px 8px;
+    gap: 7px;
+  }
+
+  .kb-donor-rank {
+    width: 26px;
+    height: 26px;
+    font-size: 0.76rem;
+  }
+
+  .kb-donor-name {
+    font-size: 0.84rem;
+  }
+
+  .kb-donor-msg {
+    font-size: 0.74rem;
+  }
+
+  .kb-donor-amount {
+    font-size: 0.78rem;
+    padding: 3px 6px;
+  }
+
+  .kb-support-dual-btns {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .kb-donate-main-btn {
+    min-height: 40px;
+    font-size: 0.84rem;
+  }
+
+  /* Global Modal Compactness on Phone */
+  .p-modal-scrim {
+    padding: 8px;
+  }
+
+  .p-modal,
+  .p-modal--wide {
+    width: 100%;
+    max-height: 94dvh;
+  }
+
+  .p-modal-head {
+    padding: 9px 12px;
+  }
+
+  .p-modal-title {
+    font-size: 0.94rem;
+  }
+
+  .p-modal-body {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  /* GiftShopModal Compactness on Phone */
+  .kb-wallet-banner {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .kb-wallet-stats {
+    gap: 6px;
+    width: 100%;
+  }
+
+  .kb-wallet-pill {
+    padding: 5px 8px;
+    gap: 5px;
+    flex: 1 1 auto;
+  }
+
+  .kb-wallet-pill--vip {
+    display: none;
+  }
+
+  .kb-wallet-pill__label {
+    font-size: 0.66rem;
+  }
+
+  .kb-wallet-pill__val {
+    font-size: 0.82rem;
+  }
+
+  .kb-wallet-topup-btn {
+    width: 100%;
+    min-height: 36px;
+    font-size: 0.8rem;
+  }
+
+  .kb-gift-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .kb-gift-tab {
+    min-height: 36px;
+    padding: 6px 4px;
+    font-size: 0.74rem;
+    gap: 4px;
+  }
+
+  .kb-shop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .kb-shop-card {
+    padding: 8px;
+    gap: 5px;
+  }
+
+  .kb-shop-emoji {
+    font-size: 1.45rem;
+  }
+
+  .kb-shop-tier {
+    font-size: 0.62rem;
+    padding: 2px 5px;
+  }
+
+  .kb-shop-name {
+    font-size: 0.82rem;
+  }
+
+  .kb-shop-desc {
+    font-size: 0.72rem;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .kb-shop-meta {
+    font-size: 0.74rem;
+  }
+
+  .kb-shop-actions {
+    gap: 4px;
+  }
+
+  .kb-shop-actions .pbtn {
+    padding: 5px 4px;
+    min-height: 32px;
+    font-size: 0.74rem;
+  }
+
+  .kb-checkin-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .kb-checkin-card {
+    padding: 8px;
+  }
+
+  /* VietQrSupportModal Compactness on Phone */
+  .kb-qr-form {
+    gap: 9px;
+  }
+
+  .kb-auth-tab {
+    padding: 7px 6px;
+    font-size: 0.78rem;
+  }
+
+  .kb-amount-presets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .kb-preset-chip {
+    padding: 6px 4px;
+    font-size: 0.76rem;
+  }
+
+  .kb-perk-card {
+    padding: 9px 10px;
+  }
+
+  .kb-qr-img {
+    width: 190px;
+    height: 190px;
+  }
+
+  /* ProfileModal Compact 4-Col Avatar Grid on Phone */
+  .kb-profile-hero {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .kb-preset-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .kb-preset-btn {
+    padding: 6px 3px;
+    gap: 4px;
+  }
+
+  .kb-preset-btn__circle {
+    width: 36px;
+    height: 36px;
+    font-size: 1.1rem;
+  }
+
+  .kb-preset-btn__label {
+    font-size: 0.65rem;
+    line-height: 1.15;
+  }
+
+  /* Game Room Compactness on Phone */
+  .waiting-stage,
+  .stage-box {
+    min-height: 0;
+    padding: 10px;
+  }
+
+  .kb-gift-bar {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .kb-gift-bar__top {
+    gap: 6px;
+  }
+
+  .kb-gift-bar__actions .pbtn {
+    padding: 6px 8px;
+    min-height: 34px;
+    font-size: 0.76rem;
+  }
+
+  .kb-gift-tile {
+    min-width: 74px;
+    padding: 6px 5px;
+    gap: 3px;
+  }
+
+  .kb-gift-tile__emoji {
+    font-size: 1.25rem;
+  }
+
+  .kb-gift-tile__name {
+    font-size: 0.7rem;
   }
 }
 

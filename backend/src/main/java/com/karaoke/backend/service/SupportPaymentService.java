@@ -189,7 +189,7 @@ public class SupportPaymentService {
         OffsetDateTime monthStart = OffsetDateTime.now(VN_ZONE)
                 .withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withNano(0);
         long realRaised = paymentOrderRepository.sumPaidAmountSince(monthStart);
-        long baseline = monthlySocialProofBaselineVnd(monthStart);
+        long baseline = monthlySocialProofBaselineVnd();
         long raised = baseline + realRaised;
 
         List<SupporterPassEntity> realPasses = supporterPassRepository.findTop200ByOrderByCreatedAtDesc();
@@ -327,9 +327,8 @@ public class SupportPaymentService {
         return result;
     }
 
-    private static long monthlySocialProofBaselineVnd(OffsetDateTime monthStart) {
-        long slot = Math.floorMod(monthStart.getYear() * 12L + monthStart.getMonthValue(), 4L);
-        return 80_000L + slot * 3_000L; // Khớp tối thiểu Top 3 seed (50k + 20k + 10k = 80k)
+    private static long monthlySocialProofBaselineVnd() {
+        return 80_000L; // Khớp chính xác tổng Top 3 seed (50.000đ + 20.000đ + 10.000đ = 80.000đ)
     }
 
     public static int pricePerDayVnd(GameConfigService.PartyPassConfig cfg) {
@@ -401,15 +400,14 @@ public class SupportPaymentService {
         String roomId = (request.roomId() != null && !request.roomId().isBlank())
                 ? sanitizeOptional(request.roomId(), 32)
                 : null;
-        String walletCode = account != null
-                ? account.getWalletCode()
-                : ((request.walletCode() != null && !request.walletCode().isBlank())
-                        ? sanitizeOptional(request.walletCode().toUpperCase(Locale.ROOT), 12)
-                        : null);
-        boolean isGuestDevGift = account == null
-                && "DONATE_DEV".equals(purpose)
-                && "DONATE".equals(type)
-                && walletCode == null;
+        boolean isDevDonateNoCoins = "DONATE_DEV".equals(purpose) && "DONATE".equals(type);
+        String walletCode = isDevDonateNoCoins
+                ? null
+                : (account != null
+                        ? account.getWalletCode()
+                        : ((request.walletCode() != null && !request.walletCode().isBlank())
+                                ? sanitizeOptional(request.walletCode().toUpperCase(Locale.ROOT), 12)
+                                : null));
 
         OffsetDateTime now = OffsetDateTime.now();
         String prefix = "PARTY_PASS".equals(type) ? "KRKPASS" : ("TIP".equals(type) ? "KRKTIP" : "KRKDON");
@@ -425,7 +423,7 @@ public class SupportPaymentService {
         order.setMessage(message);
         order.setRoomId(roomId);
         order.setWalletCode(walletCode);
-        order.setCoinsGranted(isGuestDevGift ? 0 : GiftCatalog.calculateDonateCoins(amount));
+        order.setCoinsGranted(isDevDonateNoCoins ? 0 : GiftCatalog.calculateDonateCoins(amount));
         order.setStatus("PENDING");
         order.setCreatedAt(now);
         order.setExpiresAt(now.plusMinutes(ORDER_EXPIRY_MINUTES));
@@ -531,14 +529,13 @@ public class SupportPaymentService {
         int grantedDays = calculateGrantedDays(effectiveAmount, cfg);
 
         boolean hasAccount = order.getAccountId() != null && !order.getAccountId().isBlank();
-        boolean isGuestDevGift = !hasAccount
-                && "DONATE_DEV".equalsIgnoreCase(order.getPurpose())
-                && "DONATE".equalsIgnoreCase(order.getOrderType())
-                && (order.getWalletCode() == null || order.getWalletCode().isBlank());
+        boolean isDevDonateNoCoins = "DONATE_DEV".equalsIgnoreCase(order.getPurpose())
+                && "DONATE".equalsIgnoreCase(order.getOrderType());
+        boolean isGuestDevGift = !hasAccount && isDevDonateNoCoins;
 
-        int grantedCoins = isGuestDevGift ? 0 : GiftCatalog.calculateDonateCoins(effectiveAmount);
+        int grantedCoins = isDevDonateNoCoins ? 0 : GiftCatalog.calculateDonateCoins(effectiveAmount);
         String creditedWalletCode = null;
-        if (!isGuestDevGift) {
+        if (!isDevDonateNoCoins) {
             creditedWalletCode = giftWalletService.creditDonationCoins(
                     order.getWalletCode(), order.getPayerName(), grantedCoins);
         }

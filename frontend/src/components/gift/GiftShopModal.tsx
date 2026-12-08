@@ -50,12 +50,18 @@ export default function GiftShopModal({
     const [localCatalog, setLocalCatalog] = useState<GiftCatalogResponse | null>(catalog);
     const [loading, setLoading] = useState(false);
     const [busyAction, setBusyAction] = useState<string | null>(null);
-    const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+    const [popupAlert, setPopupAlert] = useState<{
+        type: "success" | "error";
+        title: string;
+        message: string;
+        showTopup?: boolean;
+    } | null>(null);
     const [donateOpen, setDonateOpen] = useState(false);
     const [donateAmount, setDonateAmount] = useState(10000);
 
     useEffect(() => {
         setTab(initialTab);
+        setPopupAlert(null);
     }, [initialTab, open]);
 
     useEffect(() => {
@@ -192,21 +198,30 @@ export default function GiftShopModal({
     const handleCheckin = async () => {
         if (!effectiveWallet || busyAction) return;
         setBusyAction("checkin");
-        setFeedback(null);
+        setPopupAlert(null);
         try {
             const res = await giftService.checkin(effectiveWallet.walletCode, player?.displayName || playerName);
             storage.setWalletCode(res.wallet.walletCode);
             syncWalletToAuth(res.wallet);
             if (res.alreadyCheckedIn) {
-                setFeedback({ type: "success", text: "Bạn đã điểm danh hôm nay rồi! Hẹn ngày mai nhận tiếp nhé." });
-            } else {
-                setFeedback({
+                setPopupAlert({
                     type: "success",
-                    text: `🎉 Điểm danh Ngày ${res.streakDay} thành công! Nhận +${res.reward.giftQuantity} ${res.reward.giftEmoji} ${res.reward.giftName} và +${res.reward.bonusCoins} MicXu!`,
+                    title: "Đã điểm danh hôm nay!",
+                    message: "Bạn đã nhận quà hôm nay rồi, hẹn ngày mai quay lại nhé.",
+                });
+            } else {
+                setPopupAlert({
+                    type: "success",
+                    title: `Điểm danh Ngày ${res.streakDay} thành công!`,
+                    message: `Nhận +${res.reward.giftQuantity} ${res.reward.giftEmoji} ${res.reward.giftName} và +${res.reward.bonusCoins} MicXu.`,
                 });
             }
         } catch (err) {
-            setFeedback({ type: "error", text: getApiErrorMessage(err, "Không thể điểm danh lúc này. Bạn thử bấm lại nhé!") });
+            setPopupAlert({
+                type: "error",
+                title: "Không thể điểm danh",
+                message: getApiErrorMessage(err, "Vui lòng thử lại sau giây lát."),
+            });
         } finally {
             setBusyAction(null);
         }
@@ -216,29 +231,35 @@ export default function GiftShopModal({
         if (!effectiveWallet || busyAction) return;
         const cost = gift.coinPrice * quantity;
         if (effectiveWallet.coinBalance < cost) {
-            setDonateAmount(Math.max(3000, Math.ceil((cost - effectiveWallet.coinBalance) / 10) * 1000));
-            setFeedback({
+            const shortfall = cost - effectiveWallet.coinBalance;
+            setDonateAmount(Math.max(3000, Math.ceil(shortfall / 10) * 1000));
+            setPopupAlert({
                 type: "error",
-                text: `Bạn cần thêm ${(cost - effectiveWallet.coinBalance).toLocaleString("vi-VN")} MicXu để mua ${quantity} ${gift.name}. Bấm "Nạp MicXu" hoặc điểm danh mỗi ngày nhé!`,
+                title: "Chưa đủ MicXu!",
+                message: `Bạn cần thêm ${shortfall.toLocaleString("vi-VN")} MicXu để mua ${quantity} ${gift.name}.`,
+                showTopup: true,
             });
             return;
         }
         setBusyAction(`buy-${gift.id}-${quantity}`);
-        setFeedback(null);
+        setPopupAlert(null);
         try {
             const res = await giftService.buyGift(effectiveWallet.walletCode, gift.id, quantity);
             syncWalletToAuth(res.wallet);
-            setFeedback({
+            setPopupAlert({
                 type: "success",
-                text: `Đã mua +${res.quantityBought} ${gift.emoji} ${gift.name} (-${res.coinsSpent} MicXu) vào túi quà!`,
+                title: "Mua quà thành công!",
+                message: `Đã mua +${res.quantityBought} ${gift.emoji} ${gift.name} (-${res.coinsSpent} MicXu) vào túi quà.`,
             });
         } catch (err) {
             const code = getApiErrorCode(err);
-            setFeedback({
+            setPopupAlert({
                 type: "error",
-                text: code === "INSUFFICIENT_COINS"
-                    ? "Số dư MicXu chưa đủ. Bạn hãy điểm danh hoặc nạp thêm Xu nhé!"
-                    : "Chưa mua được quà lúc này. Bạn thử lại nhé!",
+                title: code === "INSUFFICIENT_COINS" ? "Chưa đủ MicXu!" : "Chưa mua được quà",
+                message: code === "INSUFFICIENT_COINS"
+                    ? "Số dư MicXu chưa đủ. Bạn hãy điểm danh hoặc nạp thêm Xu nhé."
+                    : "Chưa mua được quà lúc này, vui lòng thử lại.",
+                showTopup: code === "INSUFFICIENT_COINS",
             });
         } finally {
             setBusyAction(null);
@@ -248,15 +269,18 @@ export default function GiftShopModal({
     const handleBuyVipPackage = async (packageId: string, coinPrice: number, pkgName: string) => {
         if (!player || busyAction) return;
         if (player.coinBalance < coinPrice) {
-            setDonateAmount(Math.max(3000, Math.ceil((coinPrice - player.coinBalance) / 10) * 1000));
-            setFeedback({
+            const shortfall = coinPrice - player.coinBalance;
+            setDonateAmount(Math.max(3000, Math.ceil(shortfall / 10) * 1000));
+            setPopupAlert({
                 type: "error",
-                text: `Bạn cần thêm ${(coinPrice - player.coinBalance).toLocaleString("vi-VN")} MicXu để đổi ${pkgName}. Bấm "Nạp MicXu" ở góc trên nhé!`,
+                title: "Chưa đủ MicXu!",
+                message: `Bạn cần thêm ${shortfall.toLocaleString("vi-VN")} MicXu để đổi ${pkgName}.`,
+                showTopup: true,
             });
             return;
         }
         setBusyAction(`vip-${packageId}`);
-        setFeedback(null);
+        setPopupAlert(null);
         try {
             const res = await playerAuthService.buyVipPass(packageId);
             auth?.updatePlayerState(res.player);
@@ -271,12 +295,17 @@ export default function GiftShopModal({
                 nextCheckinDay: res.player.nextCheckinDay,
                 inventory: res.player.inventory,
             });
-            setFeedback({
+            setPopupAlert({
                 type: "success",
-                text: `🎉 Đã đổi ${pkgName} (-${res.coinsSpent} MicXu)! Quyền Chủ Phòng VIP 8 người đã gắn thẳng vào tài khoản của bạn!`,
+                title: `Đã đổi ${pkgName}!`,
+                message: `Đã trừ ${res.coinsSpent} MicXu. Quyền Chủ Phòng VIP 8 người đã kích hoạt trên tài khoản của bạn.`,
             });
         } catch (err) {
-            setFeedback({ type: "error", text: getApiErrorMessage(err, "Chưa đổi được Vé Phòng VIP lúc này.") });
+            setPopupAlert({
+                type: "error",
+                title: "Chưa đổi được Vé VIP",
+                message: getApiErrorMessage(err, "Chưa đổi được Vé Phòng VIP lúc này."),
+            });
         } finally {
             setBusyAction(null);
         }
@@ -297,7 +326,7 @@ export default function GiftShopModal({
     return (
         <>
             <Modal
-                title="Ví MicXu · Điểm Danh, Cửa Hàng Quà & Vé Phòng VIP"
+                title="Ví MicXu & Cửa Hàng"
                 icon="gift"
                 wide
                 onClose={onClose}
@@ -306,28 +335,28 @@ export default function GiftShopModal({
                     <div className="kb-wallet-banner">
                         <div className="kb-wallet-stats">
                             <div className="kb-wallet-pill kb-wallet-pill--coins">
-                                <PixelIcon name="coin" size={16} />
+                                <PixelIcon name="coin" size={15} />
                                 <div>
-                                    <span className="kb-wallet-pill__label">Số dư MicXu</span>
+                                    <span className="kb-wallet-pill__label">MicXu</span>
                                     <strong className="kb-wallet-pill__val">
                                         {(effectiveWallet?.coinBalance ?? 0).toLocaleString("vi-VN")} Xu
                                     </strong>
                                 </div>
                             </div>
                             <div className="kb-wallet-pill">
-                                <PixelIcon name="gift" size={16} />
+                                <PixelIcon name="gift" size={15} />
                                 <div>
-                                    <span className="kb-wallet-pill__label">Túi quà sẵn có</span>
+                                    <span className="kb-wallet-pill__label">Túi quà</span>
                                     <strong className="kb-wallet-pill__val">{totalOwned} món</strong>
                                 </div>
                             </div>
                             {player && (
-                                <div className="kb-wallet-pill">
-                                    <PixelIcon name="crown" size={16} />
+                                <div className="kb-wallet-pill kb-wallet-pill--vip">
+                                    <PixelIcon name="crown" size={15} />
                                     <div>
-                                        <span className="kb-wallet-pill__label">Vé Chủ Phòng VIP</span>
+                                        <span className="kb-wallet-pill__label">Vé VIP</span>
                                         <strong className="kb-wallet-pill__val">
-                                            {vipExpiryText ? `Đến ${vipExpiryText}` : "Chưa kích hoạt"}
+                                            {vipExpiryText ? `Đến ${vipExpiryText}` : "Chưa bật"}
                                         </strong>
                                     </div>
                                 </div>
@@ -341,8 +370,8 @@ export default function GiftShopModal({
                                 setDonateOpen(true);
                             }}
                         >
-                            <PixelIcon name="sparkles" size={15} />
-                            Nạp MicXu (từ 3k)
+                            <PixelIcon name="sparkles" size={14} />
+                            Nạp MicXu
                         </button>
                     </div>
 
@@ -354,8 +383,8 @@ export default function GiftShopModal({
                             className={`kb-gift-tab${tab === "checkin" ? " is-active" : ""}`}
                             onClick={() => setTab("checkin")}
                         >
-                            <PixelIcon name="star" size={15} />
-                            Điểm danh 7 ngày
+                            <PixelIcon name="star" size={14} />
+                            <span>Điểm danh</span>
                             {effectiveWallet && !effectiveWallet.checkedInToday && (
                                 <span className="kb-notif-dot" aria-label="Chưa điểm danh" />
                             )}
@@ -367,8 +396,8 @@ export default function GiftShopModal({
                             className={`kb-gift-tab${tab === "shop" ? " is-active" : ""}`}
                             onClick={() => setTab("shop")}
                         >
-                            <PixelIcon name="gift" size={15} />
-                            Cửa hàng Quà ({localCatalog?.gifts.length ?? 8})
+                            <PixelIcon name="gift" size={14} />
+                            <span>Cửa hàng Quà</span>
                         </button>
                         {player && (
                             <button
@@ -378,22 +407,11 @@ export default function GiftShopModal({
                                 className={`kb-gift-tab${tab === "vip" ? " is-active" : ""}`}
                                 onClick={() => setTab("vip")}
                             >
-                                <PixelIcon name="crown" size={15} />
-                                🎟️ Vé Phòng VIP (MicXu)
+                                <PixelIcon name="crown" size={14} />
+                                <span>Vé Phòng VIP</span>
                             </button>
                         )}
                     </div>
-
-                    {feedback && (
-                        <div
-                            className={`admin-alert ${
-                                feedback.type === "success" ? "admin-alert--success" : "admin-alert--error"
-                            }`}
-                            role={feedback.type === "error" ? "alert" : "status"}
-                        >
-                            {feedback.text}
-                        </div>
-                    )}
 
                     {loading && !localCatalog ? (
                         <div className="kb-progress-skeleton">Đang mở quầy quà tặng...</div>
@@ -585,6 +603,49 @@ export default function GiftShopModal({
                     )}
                 </div>
             </Modal>
+
+            {popupAlert && (
+                <div
+                    className="kb-confirm-scrim kb-confirm-scrim--top"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="kb-shop-popup-title"
+                >
+                    <div className="kb-confirm-dialog">
+                        <div className="kb-confirm-dialog__icon" aria-hidden="true">
+                            {popupAlert.type === "success" ? "✅" : "🪙"}
+                        </div>
+                        <h3 id="kb-shop-popup-title" className="kb-confirm-dialog__title">
+                            {popupAlert.title}
+                        </h3>
+                        <p className="kb-confirm-dialog__msg">{popupAlert.message}</p>
+                        <div className="kb-confirm-dialog__actions">
+                            {popupAlert.showTopup && (
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--primary"
+                                    onClick={() => {
+                                        setPopupAlert(null);
+                                        setDonateOpen(true);
+                                    }}
+                                    autoFocus
+                                >
+                                    <PixelIcon name="sparkles" size={15} />
+                                    Nạp MicXu ngay
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                className={`pbtn ${popupAlert.showTopup ? "pbtn--ghost" : "pbtn--primary kb-confirm-dialog__ok"}`}
+                                onClick={() => setPopupAlert(null)}
+                                autoFocus={!popupAlert.showTopup}
+                            >
+                                {popupAlert.showTopup ? "Đóng" : "OK"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {donateOpen && (
                 <VietQrSupportModal

@@ -13,7 +13,6 @@ interface SupporterTipBoxProps {
     compact?: boolean;
     variant?: "lobby" | "endgame";
     onSkipDonate?: () => void;
-    onOpenVipShop?: () => void;
     onPassChanged?: (passCode: string, passType: string) => void;
 }
 
@@ -46,7 +45,6 @@ export default function SupporterTipBox({
     compact = false,
     variant,
     onSkipDonate,
-    onOpenVipShop,
     onPassChanged,
 }: SupporterTipBoxProps) {
     const auth = useOptionalPlayerAuth();
@@ -184,7 +182,7 @@ export default function SupporterTipBox({
 
                 <div className="p-panel-body kb-support-body">
                     <p className="kb-support-story">
-                        Ủng hộ server hoặc nạp <strong>MicXu</strong> đổi Vé Phòng VIP (từ{" "}
+                        <strong>Donate cho Dev</strong> (không nhận Xu) hoặc <strong>Nạp MicXu</strong> mua Quà &amp; Vé VIP (từ{" "}
                         <strong>{pricePerDay.toLocaleString("vi-VN")}đ</strong>).
                     </p>
 
@@ -310,8 +308,8 @@ export default function SupporterTipBox({
                                 className="pbtn pbtn--primary kb-donate-main-btn"
                                 onClick={() => openDonateWithAmount(selectedAmount, "DONATE_DEV")}
                             >
-                                <PixelIcon name="heart" size={16} />
-                                💝 Donate cho Dev cute
+                                <PixelIcon name="heart" size={15} />
+                                💝 Donate cho Dev cute (0 Xu)
                             </button>
                             <button
                                 type="button"
@@ -320,15 +318,13 @@ export default function SupporterTipBox({
                                     if (!player) {
                                         setSelectedAmount(10000);
                                         setGuestGateOpen(true);
-                                    } else if (onOpenVipShop) {
-                                        onOpenVipShop();
                                     } else {
                                         openDonateWithAmount(selectedAmount, "TOPUP_MICXU");
                                     }
                                 }}
                             >
-                                <PixelIcon name="crown" size={16} />
-                                🎟️ Vé VIP · Nạp Xu
+                                <PixelIcon name="coin" size={15} />
+                                🪙 Nạp MicXu
                             </button>
                         </div>
                         {onSkipDonate && (
