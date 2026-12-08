@@ -612,9 +612,14 @@ textarea.p-input {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  width: min(860px, 100%);
+  align-items: stretch;
+  gap: 18px;
+  width: min(1160px, 100%);
+}
+
+.lobby-admin-bar {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .lobby-admin-btn {
@@ -6601,6 +6606,297 @@ input[type="file"].p-input::file-selector-button {
     right: 12px;
     left: 12px;
     max-width: none;
+  }
+}
+
+/* ============================================================================
+   Wide Centered Lobby Bento, Welcome Auth Gate & Confirmation Dialog
+   ============================================================================ */
+.lobby-card-body--centered {
+  padding: clamp(22px, 3.2vw, 38px) clamp(20px, 3.5vw, 44px);
+  gap: 22px;
+}
+
+.lobby-topline--centered {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.lobby-brand-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.lobby-title-row--centered {
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lobby-hero-mascot {
+  filter: drop-shadow(3px 3px 0 rgba(67, 49, 61, 0.22));
+}
+
+.lobby-subtitle--centered {
+  margin: 0;
+  max-width: 52ch;
+  text-align: center;
+}
+
+.lobby-name-zone--centered {
+  justify-content: center;
+}
+
+.lobby-play-deck {
+  width: min(760px, 100%);
+  margin: 0 auto;
+}
+
+.lobby-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lobby-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+.lobby-bento-grid > .p-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.lobby-bento-grid > .p-panel > .p-panel-body {
+  flex: 1;
+}
+
+.kb-lobby-wallet-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 14px;
+  padding: 20px 18px;
+}
+
+.kb-lobby-wallet-card__stats--centered {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.kb-lobby-wallet-card__actions--grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kb-lobby-wallet-card__actions--centered {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.kb-guest-promo-text {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.kb-center-text {
+  text-align: center;
+}
+
+/* Welcome Auth Gate (Entry Screen) */
+.kb-welcome-shell {
+  position: relative;
+  z-index: 1;
+  width: min(1040px, 100%);
+}
+
+.kb-welcome-loading {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 36px;
+  background: var(--panel);
+  border: var(--border-w) solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--pixel-shadow);
+  font-weight: 700;
+}
+
+.kb-welcome-grid {
+  display: grid;
+  grid-template-columns: 0.92fr 1.08fr;
+  align-items: stretch;
+}
+
+.kb-welcome-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 14px;
+  padding: clamp(26px, 4vw, 44px) clamp(20px, 3vw, 34px);
+  background: linear-gradient(160deg, var(--cream) 0%, #f9ebd0 100%);
+  border-right: var(--border-w) solid var(--ink);
+}
+
+.kb-welcome-mascot {
+  filter: drop-shadow(4px 4px 0 rgba(67, 49, 61, 0.22));
+}
+
+.kb-welcome-title {
+  margin: 0;
+  text-align: center;
+}
+
+.kb-welcome-tagline {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.kb-welcome-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.kb-welcome-auth {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: clamp(22px, 3.5vw, 38px) clamp(20px, 3.5vw, 38px);
+}
+
+.kb-welcome-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kb-welcome-guest-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kb-welcome-guest-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+/* Profile dirty save bar & centered OK confirmation popup */
+.kb-profile-save-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.kb-confirm-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(45, 34, 52, 0.56);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.kb-confirm-dialog {
+  width: min(380px, 100%);
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: 8px 8px 0 rgba(40, 28, 36, 0.42);
+  padding: 24px 22px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.kb-confirm-dialog__icon {
+  font-size: 2.2rem;
+  line-height: 1;
+}
+
+.kb-confirm-dialog__title {
+  margin: 0;
+  font-size: 1.12rem;
+  color: var(--ink);
+}
+
+.kb-confirm-dialog__msg {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.kb-confirm-dialog__ok {
+  min-width: 132px;
+  margin-top: 6px;
+}
+
+@media (max-width: 920px) {
+  .lobby-bento-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 860px) {
+  .kb-welcome-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kb-welcome-brand {
+    border-right: none;
+    border-bottom: var(--border-w) solid var(--ink);
+    padding: 22px 18px;
+  }
+}
+
+@media (max-width: 600px) {
+  .lobby-mode-grid,
+  .kb-welcome-form-pair,
+  .kb-lobby-wallet-card__actions--grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kb-welcome-guest-row {
+    grid-template-columns: 1fr;
   }
 }
 

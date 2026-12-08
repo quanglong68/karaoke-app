@@ -129,7 +129,7 @@ describe("LobbyPage Solo Challenge & Hũ Mì Tôm", () => {
         });
         expect(screen.getByText(/Minh KTX/i)).toBeInTheDocument();
 
-        const soloButton = screen.getByRole("button", { name: /Thử thách Solo Hôm Nay/i });
+        const soloButton = screen.getByRole("button", { name: /Thử thách Solo/i });
         fireEvent.click(soloButton);
 
         await waitFor(() => {

@@ -214,6 +214,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         await playerAuthService.logout();
         storage.clearPlayerToken();
         storage.clearWalletCode();
+        storage.setGuestEntered(false);
         playerSocketService.disconnect();
         setPlayer(null);
         setFriendsDashboard(null);

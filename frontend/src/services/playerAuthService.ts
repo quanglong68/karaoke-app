@@ -43,10 +43,14 @@ export const playerAuthService = {
     },
 
     login: async (identifier: string, password: string): Promise<AuthResponse> => {
-        const res = await API.post<AuthResponse>("/api/auth/login", {
-            identifier: identifier.trim(),
-            password,
-        });
+        const res = await API.post<AuthResponse>(
+            "/api/auth/login",
+            {
+                identifier: identifier.trim(),
+                password,
+            },
+            { withCredentials: true }
+        );
         return res.data;
     },
 

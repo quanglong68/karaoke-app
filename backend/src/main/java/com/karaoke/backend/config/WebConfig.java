@@ -41,8 +41,8 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/api/auth/**")
                 .allowedOriginPatterns(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-                .allowedHeaders("Content-Type", "Authorization")
-                .allowCredentials(false);
+                .allowedHeaders("Content-Type", "Authorization", "X-Requested-With")
+                .allowCredentials(true);
         registry.addMapping("/api/players/**")
                 .allowedOriginPatterns(allowedOrigins)
                 .allowedMethods("GET", "OPTIONS")

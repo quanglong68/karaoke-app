@@ -164,7 +164,7 @@ export default function SupporterTipBox({
             >
                 <div className="p-panel-head">
                     <PixelIcon name="crown" size={16} />
-                    <span>Quầy Tiếp Tế · Bảng Vàng Donate</span>
+                    <span>Bảng Vàng Donate</span>
                     {activePassCode && (
                         <span
                             className={`p-chip kb-active-pass-chip ${
@@ -175,7 +175,7 @@ export default function SupporterTipBox({
                             {activePassType === "PREMIUM"
                                 ? "PREMIUM"
                                 : activePassType === "PARTY_PASS"
-                                    ? "VIP Chủ Phòng"
+                                    ? "VIP"
                                     : "Vương miện"}
                             : {activePassCode}
                         </span>
@@ -184,11 +184,8 @@ export default function SupporterTipBox({
 
                 <div className="p-panel-body kb-support-body">
                     <p className="kb-support-story">
-                        Một SV đỗ nghèo khỉ tự code &amp; gồng server 😅 Chọn{" "}
-                        <strong>💝 Donate cho Dev cute</strong> hoặc{" "}
-                        <strong>🎟️ Nạp MicXu mua Vé Phòng VIP</strong> (từ{" "}
-                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ = 30 MicXu</strong> — mở phòng{" "}
-                        <strong>{maxPlayers} người</strong> &amp; mua quà tặng sân khấu)!
+                        Ủng hộ server hoặc nạp <strong>MicXu</strong> đổi Vé Phòng VIP (từ{" "}
+                        <strong>{pricePerDay.toLocaleString("vi-VN")}đ</strong>).
                     </p>
 
                     {status === "loading" && (
@@ -291,18 +288,20 @@ export default function SupporterTipBox({
                         </div>
                     )}
 
-                    <div className="kb-quick-donate-row" role="group" aria-label="Chọn nhanh mức ủng hộ">
-                        {QUICK_PICKS.map((pick) => (
-                            <button
-                                key={pick.amount}
-                                type="button"
-                                className={`kb-quick-pick${pick.premium ? " kb-quick-pick--premium" : ""}`}
-                                onClick={() => openDonateWithAmount(pick.amount)}
-                            >
-                                {pick.label}
-                            </button>
-                        ))}
-                    </div>
+                    {isEndgame && (
+                        <div className="kb-quick-donate-row" role="group" aria-label="Chọn nhanh mức ủng hộ">
+                            {QUICK_PICKS.map((pick) => (
+                                <button
+                                    key={pick.amount}
+                                    type="button"
+                                    className={`kb-quick-pick${pick.premium ? " kb-quick-pick--premium" : ""}`}
+                                    onClick={() => openDonateWithAmount(pick.amount)}
+                                >
+                                    {pick.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
 
                     <div className="kb-support-actions">
                         <div className="kb-support-dual-btns">
@@ -346,7 +345,7 @@ export default function SupporterTipBox({
                     {!isEndgame && (
                         <details className="kb-restore-pass kb-restore-pass--legacy">
                             <summary className="p-tiny p-muted">
-                                Bạn còn mã Pass cũ 6 ký tự chưa hết hạn? (Bấm để nhập)
+                                Nhập mã Pass cũ 6 ký tự
                             </summary>
                             <div className="kb-restore-pass__row" style={{ marginTop: 8 }}>
                                 <input

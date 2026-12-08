@@ -17,14 +17,13 @@ export default function GuestDonateGateModal({
     if (!open) return null;
 
     return (
-        <Modal title="Ủng hộ & Nhận Vé Phòng VIP" icon="crown" onClose={onClose}>
+        <Modal title="Ủng hộ & Vé Phòng VIP" icon="crown" onClose={onClose}>
             <div className="kb-guest-gate">
                 <div className="kb-guest-gate__hero">
                     <span className="kb-guest-gate__emoji" aria-hidden="true">🎟️✨</span>
-                    <h3>Để nhận MicXu &amp; Vé Tạo Phòng VIP, bạn cần một tài khoản nhỏ!</h3>
+                    <h3>Cần tài khoản để nhận MicXu &amp; Vé VIP</h3>
                     <p>
-                        Gắn trực tiếp <strong>MicXu</strong>, <strong>Vé Phòng VIP</strong> và <strong>Quà tặng</strong> vào
-                        tài khoản giúp bạn không bao giờ sợ mất mã hay bị người khác xài ké.
+                        MicXu và Vé Phòng VIP được gắn thẳng vào tài khoản để không lo mất mã.
                     </p>
                 </div>
 
@@ -35,7 +34,7 @@ export default function GuestDonateGateModal({
                         onClick={onRegisterNow}
                     >
                         <PixelIcon name="sparkles" size={16} />
-                        🚀 Đăng ký / Đăng nhập ngay (10 giây · Nhận MicXu + Vé Phòng)
+                        🚀 Đăng ký / Đăng nhập ngay
                     </button>
 
                     <button
@@ -43,13 +42,9 @@ export default function GuestDonateGateModal({
                         className="pbtn pbtn--secondary pbtn--block"
                         onClick={onDonateDevAnyway}
                     >
-                        🥹 Bố thí cho Dev cute (không cần tài khoản / vé phòng)
+                        🥹 Bố thí cho Dev cute (không cần tài khoản)
                     </button>
                 </div>
-
-                <p className="p-tiny p-muted" style={{ textAlign: "center" }}>
-                    Chọn "Bố thí cho Dev cute" vẫn được vinh danh trên Bảng Vàng Top Donate ngay nhé!
-                </p>
             </div>
         </Modal>
     );

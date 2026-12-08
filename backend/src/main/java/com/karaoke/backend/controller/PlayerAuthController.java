@@ -2,15 +2,21 @@ package com.karaoke.backend.controller;
 
 import com.karaoke.backend.exception.AppException;
 import com.karaoke.backend.persistence.PlayerAccountEntity;
+import com.karaoke.backend.service.AdminAuthService;
 import com.karaoke.backend.service.ClientIpResolver;
 import com.karaoke.backend.service.GoogleIdTokenVerifierService;
 import com.karaoke.backend.service.PlayerAuthService;
 import com.karaoke.backend.service.PlayerCatalog;
 import com.karaoke.backend.service.RateLimitService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +24,8 @@ import java.util.Map;
 public class PlayerAuthController {
 
     private static final int AUTH_LIMIT = 20;
+    private static final int ADMIN_LOGIN_LIMIT = 10;
+    private static final long ADMIN_LOGIN_WINDOW_MILLIS = 10 * 60 * 1000L;
     private static final int READ_LIMIT = 90;
     private static final int MUTATE_LIMIT = 30;
     private static final int AVATAR_LIMIT = 10;
@@ -30,19 +38,25 @@ public class PlayerAuthController {
     }
 
     private final PlayerAuthService playerAuthService;
+    private final AdminAuthService adminAuthService;
     private final GoogleIdTokenVerifierService googleVerifier;
     private final RateLimitService rateLimitService;
     private final ClientIpResolver clientIpResolver;
+    private final boolean adminCookieSecure;
 
     public PlayerAuthController(
             PlayerAuthService playerAuthService,
+            AdminAuthService adminAuthService,
             GoogleIdTokenVerifierService googleVerifier,
             RateLimitService rateLimitService,
-            ClientIpResolver clientIpResolver) {
+            ClientIpResolver clientIpResolver,
+            @Value("${app.admin.cookie-secure:true}") boolean adminCookieSecure) {
         this.playerAuthService = playerAuthService;
+        this.adminAuthService = adminAuthService;
         this.googleVerifier = googleVerifier;
         this.rateLimitService = rateLimitService;
         this.clientIpResolver = clientIpResolver;
+        this.adminCookieSecure = adminCookieSecure;
     }
 
     @GetMapping("/api/players/config")
@@ -64,11 +78,37 @@ public class PlayerAuthController {
     }
 
     @PostMapping("/api/auth/login")
-    public PlayerAuthService.AuthResponseDto login(
+    public ResponseEntity<PlayerAuthService.AuthResponseDto> login(
             @RequestBody(required = false) PlayerAuthService.LoginRequest body,
             HttpServletRequest request) {
+        String clientIp = clientIpResolver.resolve(request);
         enforceRateLimit(request, "player-login", AUTH_LIMIT);
-        return playerAuthService.login(body, clientIpResolver.resolve(request), request.getHeader("User-Agent"));
+
+        if (body != null && adminAuthService.isAdminUsername(body.identifier())) {
+            RateLimitService.Decision adminDecision = rateLimitService.check(
+                    "admin-login:" + clientIp, ADMIN_LOGIN_LIMIT, ADMIN_LOGIN_WINDOW_MILLIS);
+            if (!adminDecision.allowed()) {
+                throw AppException.tooManyRequests("RATE_LIMITED", adminDecision.retryAfterSeconds());
+            }
+            AdminAuthService.LoginResult adminResult = adminAuthService.login(
+                    body.identifier(), body.password(), clientIp, request.getHeader("User-Agent"));
+            AdminAuthService.AdminSession session = adminResult.session();
+            ResponseCookie cookie = ResponseCookie.from(AdminAuthService.COOKIE_NAME, adminResult.token())
+                    .httpOnly(true)
+                    .secure(adminCookieSecure)
+                    .sameSite("Strict")
+                    .path("/api/admin")
+                    .maxAge(Duration.ofSeconds(adminAuthService.sessionTtlSeconds()))
+                    .build();
+            PlayerAuthService.AdminSummaryDto summary = new PlayerAuthService.AdminSummaryDto(
+                    session.username(), session.role().name(), session.expiresAt());
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                    .body(PlayerAuthService.AuthResponseDto.forAdmin(summary));
+        }
+
+        return ResponseEntity.ok(
+                playerAuthService.login(body, clientIp, request.getHeader("User-Agent")));
     }
 
     @PostMapping("/api/auth/google")

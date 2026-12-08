@@ -452,11 +452,8 @@ export default function GiftShopModal({
                         </div>
                     ) : tab === "vip" ? (
                         <div className="kb-vip-shop">
-                            <p className="p-tiny p-muted" style={{ margin: 0 }}>
-                                Dùng <strong>MicXu</strong> trong tài khoản (từ Nạp Xu hoặc Điểm danh 7 ngày) để kích hoạt{" "}
-                                <strong>Vé Chủ Phòng VIP</strong>: mở phòng <strong>8 người</strong>, tự chỉnh số vòng &amp;
-                                giây đập nút, cộng dồn thời hạn, gắn thẳng vào tài khoản (tối đa 1 phòng VIP mở cùng lúc để
-                                chống xài ké).
+                            <p className="p-tiny p-muted kb-center-text" style={{ margin: 0 }}>
+                                Đổi <strong>MicXu</strong> lấy Vé VIP mở phòng <strong>8 người</strong> (tối đa 1 phòng VIP mở cùng lúc).
                             </p>
                             <div className="kb-vip-pkg-grid">
                                 {vipPackages.map((pkg) => {

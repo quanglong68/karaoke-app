@@ -7,6 +7,7 @@ import AdminGameConfigPanel from "../components/admin/AdminGameConfigPanel";
 import AdminAiConfigPanel from "../components/admin/AdminAiConfigPanel";
 import AdminPasswordModal from "../components/admin/AdminPasswordModal";
 import { adminService, type AdminMe } from "../services/adminService";
+import { storage } from "../utils/storage";
 
 type AdminTab = "upload" | "library" | "config" | "ai";
 
@@ -26,6 +27,7 @@ const AdminPage: React.FC = () => {
     const navigate = useNavigate();
 
     const handleUnauthorized = useCallback(() => {
+        storage.setAdminSessionHint(false);
         navigate("/admin/login", { replace: true });
     }, [navigate]);
 
@@ -35,11 +37,13 @@ const AdminPage: React.FC = () => {
             .me()
             .then(me => {
                 if (!cancelled) {
+                    storage.setAdminSessionHint(true);
                     setSession(me);
                 }
             })
             .catch(() => {
                 if (!cancelled) {
+                    storage.setAdminSessionHint(false);
                     navigate("/admin/login", { replace: true });
                 }
             })
@@ -59,7 +63,8 @@ const AdminPage: React.FC = () => {
         } catch {
             // Session might already be gone; go back to login either way.
         } finally {
-            navigate("/admin/login", { replace: true });
+            storage.setAdminSessionHint(false);
+            navigate("/", { replace: true });
         }
     };
 

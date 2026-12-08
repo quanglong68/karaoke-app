@@ -1,15 +1,24 @@
 package com.karaoke.backend.service;
 
+import com.karaoke.backend.controller.PlayerAuthController;
 import com.karaoke.backend.exception.AppException;
 import com.karaoke.backend.model.RoomJoinResponse;
+import com.karaoke.backend.persistence.AdminEntity;
+import com.karaoke.backend.persistence.AdminRepository;
+import com.karaoke.backend.persistence.AdminRole;
 import com.karaoke.backend.persistence.PlayerAccountEntity;
 import com.karaoke.backend.persistence.PlayerAccountRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,6 +46,15 @@ class PlayerAccountAndFriendsTest {
 
     @Autowired
     private PlayerAccountRepository playerAccountRepository;
+
+    @Autowired
+    private PlayerAuthController playerAuthController;
+
+    @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @MockitoBean
     private GoogleIdTokenVerifierService googleVerifier;
@@ -208,5 +226,40 @@ class PlayerAccountAndFriendsTest {
                                 "DONATE", 10_000, "Khách", "Nạp xu", null, null, "TOPUP_MICXU"),
                         null));
         assertEquals("AUTH_REQUIRED", unauth.getCode());
+    }
+
+    @Test
+    void unifiedLoginAuthenticatesAdminWithCookieAndReservesAdminUsername() {
+        String adminUsername = "boss_" + UUID.randomUUID().toString().substring(0, 6);
+        AdminEntity admin = new AdminEntity();
+        admin.setUsername(adminUsername);
+        admin.setPasswordHash(passwordEncoder.encode("SuperAdminPass!99"));
+        admin.setRole(AdminRole.ADMIN);
+        admin.setEnabled(true);
+        admin.setCreatedAt(OffsetDateTime.now());
+        adminRepository.save(admin);
+
+        // Player cannot register an existing admin username
+        AppException taken = assertThrows(AppException.class, () -> playerAuthService.register(
+                new PlayerAuthService.RegisterRequest(adminUsername, "secret123", "Fake Admin", null),
+                "127.0.0.1", "JUnit"));
+        assertEquals("USERNAME_TAKEN", taken.getCode());
+
+        // Unified /api/auth/login returns role=ADMIN and sets HttpOnly admin_session cookie
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/login");
+        req.setRemoteAddr("127.0.0.1");
+        ResponseEntity<PlayerAuthService.AuthResponseDto> res = playerAuthController.login(
+                new PlayerAuthService.LoginRequest(adminUsername, "SuperAdminPass!99"), req);
+
+        assertEquals(200, res.getStatusCode().value());
+        assertNotNull(res.getBody());
+        assertEquals("ADMIN", res.getBody().role());
+        assertNotNull(res.getBody().admin());
+        assertEquals(adminUsername, res.getBody().admin().username());
+        String setCookie = res.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+        assertNotNull(setCookie);
+        assertTrue(setCookie.contains(AdminAuthService.COOKIE_NAME + "="));
+        assertTrue(setCookie.contains("HttpOnly"));
+        assertTrue(setCookie.contains("Path=/api/admin"));
     }
 }

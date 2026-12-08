@@ -14,6 +14,8 @@ const PENDING_ORDER_CODE_KEY = "karaokePendingOrderCode";
 const WALLET_CODE_KEY = "karaokeWalletCode";
 const PENDING_ROOM_ID_KEY = "karaokePendingRoomId";
 const PLAYER_TOKEN_KEY = "karaokePlayerToken";
+const GUEST_ENTERED_KEY = "karaokeGuestEntered";
+const ADMIN_SESSION_HINT_KEY = "karaokeAdminActive";
 
 // Private mode / storage quota can make localStorage throw; the app must keep
 // working with in-memory defaults instead of crashing during render.
@@ -210,5 +212,25 @@ export const storage = {
     },
     clearPlayerToken(): void {
         remove(PLAYER_TOKEN_KEY);
+    },
+    isGuestEntered(): boolean {
+        return readSession(GUEST_ENTERED_KEY) === "1";
+    },
+    setGuestEntered(value: boolean): void {
+        if (value) {
+            writeSession(GUEST_ENTERED_KEY, "1");
+        } else {
+            removeSession(GUEST_ENTERED_KEY);
+        }
+    },
+    isAdminSessionHint(): boolean {
+        return readSession(ADMIN_SESSION_HINT_KEY) === "1";
+    },
+    setAdminSessionHint(value: boolean): void {
+        if (value) {
+            writeSession(ADMIN_SESSION_HINT_KEY, "1");
+        } else {
+            removeSession(ADMIN_SESSION_HINT_KEY);
+        }
     },
 };

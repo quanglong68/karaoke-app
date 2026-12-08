@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Modal from "../ui/Modal";
 import PixelIcon from "../ui/PixelIcon";
 import { playerAuthService } from "../../services/playerAuthService";
 import { getApiErrorMessage } from "../../services/apiError";
 import { usePlayerAuth, type AuthModalMode } from "../../context/PlayerAuthContext";
+import { storage } from "../../utils/storage";
 
 declare global {
     interface Window {
@@ -33,6 +35,7 @@ export default function AuthModal() {
         googleClientId,
         applyAuthSession,
     } = usePlayerAuth();
+    const navigate = useNavigate();
 
     const [mode, setMode] = useState<AuthModalMode>(authModalMode);
     const [identifier, setIdentifier] = useState("");
@@ -67,7 +70,9 @@ export default function AuthModal() {
                     setErrorMsg("");
                     try {
                         const auth = await playerAuthService.loginWithGoogle(res.credential);
-                        applyAuthSession(auth.token, auth.player);
+                        if (auth.token && auth.player) {
+                            applyAuthSession(auth.token, auth.player);
+                        }
                     } catch (err) {
                         setErrorMsg(getApiErrorMessage(err, "Đăng nhập Google thất bại. Vui lòng thử lại."));
                     } finally {
@@ -122,7 +127,16 @@ export default function AuthModal() {
             setSubmitting(true);
             try {
                 const res = await playerAuthService.login(identifier, password);
-                applyAuthSession(res.token, res.player);
+                if (res.role === "ADMIN") {
+                    storage.setAdminSessionHint(true);
+                    setPassword("");
+                    closeAuthModal();
+                    navigate("/admin", { replace: true });
+                    return;
+                }
+                if (res.token && res.player) {
+                    applyAuthSession(res.token, res.player);
+                }
                 setPassword("");
             } catch (err) {
                 setErrorMsg(getApiErrorMessage(err, "Sai tài khoản hoặc mật khẩu."));
@@ -150,10 +164,12 @@ export default function AuthModal() {
                 displayName: displayName.trim() || cleanUser,
                 email: email.trim() || undefined,
             });
-            applyAuthSession(res.token, res.player);
+            if (res.token && res.player) {
+                applyAuthSession(res.token, res.player);
+            }
             setPassword("");
         } catch (err) {
-            setErrorMsg(getApiErrorMessage(err, "Chưa đăng ký được tài khoản. Bạn kiểm tra lại thông tin nhé!"));
+            setErrorMsg(getApiErrorMessage(err, "Đăng ký thất bại. Vui lòng kiểm tra lại thông tin."));
         } finally {
             setSubmitting(false);
         }
@@ -196,7 +212,7 @@ export default function AuthModal() {
                             setErrorMsg("");
                         }}
                     >
-                        Đăng ký (10 giây)
+                        Đăng ký
                     </button>
                 </div>
 
@@ -317,26 +333,17 @@ export default function AuthModal() {
                         {submitting
                             ? "Đang xử lý..."
                             : mode === "login"
-                                ? "Đăng nhập ngay"
-                                : "Tạo tài khoản & Nhận 2 Hoa Hồng Free"}
+                                ? "Đăng nhập"
+                                : "Tạo tài khoản"}
                     </button>
                 </form>
-
-                <div className="kb-auth-perks">
-                    <span>✨ Quyền lợi tài khoản:</span>
-                    <ul>
-                        <li>🎁 Điểm danh 7 ngày Free + Ví MicXu lưu vĩnh viễn</li>
-                        <li>🎟️ Đổi Vé Phòng VIP bằng MicXu (không sợ mất hay lộ mã)</li>
-                        <li>🖼️ Đổi Avatar ảnh thật &amp; Kết bạn mời vào phòng 1 chạm</li>
-                    </ul>
-                </div>
 
                 <button
                     type="button"
                     className="pbtn pbtn--ghost pbtn--block pbtn--sm"
                     onClick={closeAuthModal}
                 >
-                    Để sau — Tiếp tục chơi với tư cách Khách
+                    Tiếp tục với tư cách Khách
                 </button>
             </div>
         </Modal>

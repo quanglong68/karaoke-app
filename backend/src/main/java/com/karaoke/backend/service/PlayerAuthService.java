@@ -1,6 +1,7 @@
 package com.karaoke.backend.service;
 
 import com.karaoke.backend.exception.AppException;
+import com.karaoke.backend.persistence.AdminRepository;
 import com.karaoke.backend.persistence.PlayerAccountEntity;
 import com.karaoke.backend.persistence.PlayerAccountRepository;
 import com.karaoke.backend.persistence.PlayerSessionEntity;
@@ -97,10 +98,25 @@ public class PlayerAuthService {
             OffsetDateTime createdAt) {
     }
 
+    public record AdminSummaryDto(
+            String username,
+            String role,
+            OffsetDateTime expiresAt) {
+    }
+
     public record AuthResponseDto(
             String token,
             PlayerProfileDto player,
-            boolean isNewAccount) {
+            boolean isNewAccount,
+            String role,
+            AdminSummaryDto admin) {
+        public AuthResponseDto(String token, PlayerProfileDto player, boolean isNewAccount) {
+            this(token, player, isNewAccount, "PLAYER", null);
+        }
+
+        public static AuthResponseDto forAdmin(AdminSummaryDto admin) {
+            return new AuthResponseDto(null, null, false, "ADMIN", admin);
+        }
     }
 
     public record BuyVipPassResponseDto(
@@ -121,6 +137,7 @@ public class PlayerAuthService {
 
     private final PlayerAccountRepository accountRepository;
     private final PlayerSessionRepository sessionRepository;
+    private final AdminRepository adminRepository;
     private final GiftWalletService giftWalletService;
     private final GoogleIdTokenVerifierService googleVerifier;
     private final CloudinaryMediaService cloudinaryMediaService;
@@ -133,6 +150,7 @@ public class PlayerAuthService {
     public PlayerAuthService(
             PlayerAccountRepository accountRepository,
             PlayerSessionRepository sessionRepository,
+            AdminRepository adminRepository,
             GiftWalletService giftWalletService,
             GoogleIdTokenVerifierService googleVerifier,
             CloudinaryMediaService cloudinaryMediaService,
@@ -140,6 +158,7 @@ public class PlayerAuthService {
             @Value("${app.player.session-days:30}") long sessionDays) {
         this.accountRepository = accountRepository;
         this.sessionRepository = sessionRepository;
+        this.adminRepository = adminRepository;
         this.giftWalletService = giftWalletService;
         this.googleVerifier = googleVerifier;
         this.cloudinaryMediaService = cloudinaryMediaService;
@@ -160,7 +179,8 @@ public class PlayerAuthService {
         String email = normalizeOptionalEmail(request.email());
         validatePassword(request.password());
 
-        if (accountRepository.existsByUsernameIgnoreCase(username)) {
+        if (accountRepository.existsByUsernameIgnoreCase(username)
+                || adminRepository.findByUsername(username).isPresent()) {
             throw AppException.conflict("USERNAME_TAKEN");
         }
         if (email != null && accountRepository.existsByEmailIgnoreCase(email)) {

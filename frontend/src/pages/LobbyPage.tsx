@@ -4,9 +4,11 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { getApiErrorCode, getApiErrorMessage, roomService } from "../services/roomService";
 import type { RoomSummary, GiftCatalogResponse, WalletState } from "../types/room";
 import { giftService } from "../services/giftService";
+import { adminService } from "../services/adminService";
 import Toast from "../components/ui/Toast";
 import PixelIcon from "../components/ui/PixelIcon";
 import PlayerAvatar from "../components/player/PlayerAvatar";
+import WelcomeAuthGate from "../components/player/WelcomeAuthGate";
 import Mascot from "../components/ui/Mascot";
 import LobbyModal, { type PlayMode } from "../components/lobby/LobbyModal";
 import { useToast } from "../hooks/useToast";
@@ -29,6 +31,8 @@ export default function LobbyPage() {
     const [rooms, setRooms] = useState<RoomSummary[]>([]);
     const { toast, showToast, clearToast } = useToast();
     const [showNameGate, setShowNameGate] = useState(() => !player && !storage.getUserName());
+    const [guestEntered, setGuestEntered] = useState(() => storage.isGuestEntered());
+    const [isVerifiedAdmin, setIsVerifiedAdmin] = useState(false);
     const [playMode, setPlayMode] = useState<PlayMode>(null);
     const [submitting, setSubmitting] = useState(false);
     const [refreshTick, setRefreshTick] = useState(0);
@@ -79,8 +83,29 @@ export default function LobbyPage() {
             });
         } else {
             setWallet(null);
+            setGuestEntered(storage.isGuestEntered());
         }
     }, [player]);
+
+    useEffect(() => {
+        if (!storage.isAdminSessionHint()) {
+            setIsVerifiedAdmin(false);
+            return;
+        }
+        let active = true;
+        adminService
+            .me()
+            .then(() => {
+                if (active) setIsVerifiedAdmin(true);
+            })
+            .catch(() => {
+                storage.setAdminSessionHint(false);
+                if (active) setIsVerifiedAdmin(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
 
     useEffect(() => {
         let active = true;
@@ -263,17 +288,46 @@ export default function LobbyPage() {
     const storedName = storage.getUserName();
     const avatarSeed = storage.getUserId() || userName || "meo-sanh";
 
+    const handleEnterGuestFromWelcome = (chosenName: string) => {
+        const clean = chosenName.trim();
+        storage.setUserName(clean);
+        storage.setGuestEntered(true);
+        setUserName(clean);
+        setPendingName(clean);
+        setGuestEntered(true);
+        setShowNameGate(false);
+    };
+
+    if (auth?.loading) {
+        return (
+            <main className="lobby-page">
+                <div className="kb-welcome-loading">
+                    <Mascot size={72} pokeable={false} />
+                    <p>Đang tải tài khoản...</p>
+                </div>
+            </main>
+        );
+    }
+
+    if (auth && !player && !guestEntered && !pendingJoinRoomId) {
+        return <WelcomeAuthGate onEnterGuest={handleEnterGuestFromWelcome} />;
+    }
+
     return (
         <main className="lobby-page">
             <div className="lobby-stack">
-                <button
-                    type="button"
-                    className="pbtn pbtn--sm lobby-admin-btn"
-                    onClick={() => navigate("/admin")}
-                >
-                    <PixelIcon name="gear" size={16} />
-                    Quản lý nhạc
-                </button>
+                {isVerifiedAdmin && (
+                    <div className="lobby-admin-bar">
+                        <button
+                            type="button"
+                            className="pbtn pbtn--sm lobby-admin-btn"
+                            onClick={() => navigate("/admin")}
+                        >
+                            <PixelIcon name="gear" size={16} />
+                            Quản lý nhạc
+                        </button>
+                    </div>
+                )}
 
                 {toast && (
                     <Toast
@@ -292,34 +346,18 @@ export default function LobbyPage() {
                     <span className="p-window-title pixel-label">cozy edition</span>
                 </div>
 
-                <div className="lobby-marquee" aria-hidden="true">
-                    <div className="lobby-marquee-track">
-                        <span className="lobby-marquee-group">
-                            <span className="lobby-marquee-dot" />
-                            <span>Đêm nhạc thơ mộng · hát cùng bạn bè · giọng ca của bạn là ánh đèn sân khấu</span>
-                            <span className="lobby-marquee-dot" />
-                        </span>
-                        <span className="lobby-marquee-group">
-                            <span className="lobby-marquee-dot" />
-                            <span>Đêm nhạc thơ mộng · hát cùng bạn bè · giọng ca của bạn là ánh đèn sân khấu</span>
-                            <span className="lobby-marquee-dot" />
-                        </span>
-                    </div>
-                </div>
-
-                <div className="lobby-card-body">
-                    <div className="lobby-topline">
-                        <div>
-                            <div className="lobby-title-row">
+                <div className="lobby-card-body lobby-card-body--centered">
+                    <div className="lobby-topline lobby-topline--centered">
+                        <div className="lobby-brand-center">
+                            <div className="lobby-title-row lobby-title-row--centered">
+                                <Mascot size={54} pokeable={false} className="lobby-hero-mascot" />
                                 <h1 className="lobby-title">Karaoke Battle</h1>
-                                <Mascot size={38} headOnly pokeable={false} className="lobby-title-mascot" />
                             </div>
-                            <p className="lobby-subtitle">
-                                Một góc nhỏ ấm áp để hát, nghe và cổ vũ nhau. Mở phòng mới hoặc ghé vào
-                                phòng đang mở — chọn bài thật chill nhé.
+                            <p className="lobby-subtitle lobby-subtitle--centered">
+                                Hát cùng bạn bè · Chấm điểm bằng AI
                             </p>
                         </div>
-                        <div className="lobby-name-zone">
+                        <div className="lobby-name-zone lobby-name-zone--centered">
                             {player ? (
                                 <>
                                     <button
@@ -391,18 +429,15 @@ export default function LobbyPage() {
                         </div>
                     </div>
 
-                    <div className="lobby-hero">
+                    <div className="lobby-play-deck">
                         <div className="lobby-form">
-                            <label className="p-label" htmlFor="lobby-room-name">
-                                <PixelIcon name="home" size={16} />
-                                Tên phòng mới
-                            </label>
                             <div className="lobby-create-row">
                                 <input
                                     id="lobby-room-name"
+                                    aria-label="Tên phòng mới"
                                     className="p-input"
                                     type="text"
-                                    placeholder="Ví dụ: Đêm nhạc mưa bay"
+                                    placeholder="Nhập tên phòng mới (VD: Đêm nhạc mưa bay)"
                                     value={roomName}
                                     maxLength={32}
                                     onChange={(e) => setRoomName(e.target.value)}
@@ -414,7 +449,7 @@ export default function LobbyPage() {
                                     disabled={submitting}
                                 >
                                     <PixelIcon name="sparkles" size={16} />
-                                    {submitting ? "Đang mở phòng..." : "Tạo phòng"}
+                                    {submitting ? "Đang mở..." : "Tạo phòng"}
                                 </button>
                             </div>
 
@@ -468,154 +503,137 @@ export default function LobbyPage() {
 
                             <div className="p-divider">hoặc</div>
 
-                            <button
-                                type="button"
-                                className="pbtn pbtn--secondary pbtn--block"
-                                onClick={() => setPlayMode("menu")}
-                            >
-                                <PixelIcon name="users" size={18} />
-                                Chơi với mọi người
-                            </button>
+                            <div className="lobby-mode-grid">
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--secondary pbtn--block"
+                                    onClick={() => setPlayMode("menu")}
+                                >
+                                    <PixelIcon name="users" size={18} />
+                                    Chơi với mọi người
+                                </button>
 
-                            <button
-                                type="button"
-                                className="pbtn pbtn--primary pbtn--block kb-solo-cta"
-                                onClick={() => setSoloOpen(true)}
-                            >
-                                <PixelIcon name="mic" size={18} />
-                                Thử thách Solo Hôm Nay (3 bài · Đua Top)
-                            </button>
-
-                            <div className="lobby-scene-note">
-                                <PixelIcon name="sparkles" size={14} />
-                                <span>Chơi theo lượt · hát theo lời · AI chấm điểm</span>
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--primary pbtn--block kb-solo-cta"
+                                    onClick={() => setSoloOpen(true)}
+                                >
+                                    <PixelIcon name="mic" size={18} />
+                                    Thử thách Solo
+                                </button>
                             </div>
-                        </div>
-
-                        <div className="lobby-mascot" aria-hidden="true">
-                            <span className="lobby-mascot-art">
-                                <Mascot size={116} pokeable={false} />
-                            </span>
-                            <span className="lobby-mascot-caption">Miu giữ mic</span>
                         </div>
                     </div>
                 </div>
                 </section>
 
-                <section className="p-panel kb-lobby-wallet-card" aria-label="Ví MicXu, Điểm Danh Free và Cửa Hàng Quà">
-                    {player ? (
-                        <>
-                            <div className="kb-lobby-wallet-card__info">
-                                <div className="kb-lobby-wallet-card__title">
-                                    <PixelIcon name="gift" size={18} />
-                                    <strong>Ví MicXu · Điểm Danh 7 Ngày &amp; Vé Phòng VIP</strong>
-                                </div>
-                                <div className="kb-lobby-wallet-card__stats">
-                                    <span className="kb-coin-chip">
-                                        <PixelIcon name="coin" size={13} />
-                                        <strong>{player.coinBalance.toLocaleString("vi-VN")}</strong> MicXu
-                                    </span>
-                                    <span className="p-chip p-chip--sage">
-                                        🎁 {Object.values(player.inventory).reduce((s, q) => s + Math.max(0, q), 0)} quà trong túi
-                                    </span>
-                                    <span className="p-chip">
-                                        🔥 Chuỗi {player.checkinStreak}/7 ngày
-                                    </span>
-                                    {player.vipActive && (
-                                        <span className="p-chip p-chip--mustard">🎟️ VIP đang bật</span>
-                                    )}
-                                </div>
-                            </div>
-                            <div className="kb-lobby-wallet-card__actions">
-                                <button
-                                    type="button"
-                                    className="pbtn pbtn--primary pbtn--sm kb-gift-checkin-btn"
-                                    onClick={() => {
-                                        setGiftShopTab("checkin");
-                                        setGiftShopOpen(true);
-                                    }}
-                                >
-                                    <PixelIcon name="star" size={14} />
-                                    {player.checkedInToday ? "Lịch điểm danh" : "Điểm danh Quà Free"}
-                                    {!player.checkedInToday && <span className="kb-notif-dot" />}
-                                </button>
-                                <button
-                                    type="button"
-                                    className="pbtn pbtn--secondary pbtn--sm"
-                                    onClick={() => {
-                                        setGiftShopTab("shop");
-                                        setGiftShopOpen(true);
-                                    }}
-                                >
-                                    <PixelIcon name="gift" size={14} />
-                                    Cửa hàng Quà
-                                </button>
-                                <button
-                                    type="button"
-                                    className="pbtn pbtn--sm"
-                                    onClick={() => {
-                                        setGiftShopTab("vip");
-                                        setGiftShopOpen(true);
-                                    }}
-                                >
-                                    <PixelIcon name="crown" size={14} />
-                                    Đổi Vé Phòng VIP
-                                </button>
-                            </div>
-                        </>
-                    ) : (
-                        <>
-                            <div className="kb-lobby-wallet-card__info">
-                                <div className="kb-lobby-wallet-card__title">
-                                    <PixelIcon name="gift" size={18} />
-                                    <strong>Đăng ký 10 giây · Nhận Quà Free, Đổi Avatar &amp; Kết Bạn!</strong>
-                                </div>
-                                <p className="p-tiny p-muted" style={{ margin: "4px 0 0" }}>
-                                    Bạn vẫn có thể chơi hát ngay với tư cách Khách. Hoặc tạo tài khoản để nhận{" "}
-                                    <strong>2 Hoa Hồng Free</strong>, điểm danh 7 ngày tích <strong>MicXu</strong> đổi{" "}
-                                    <strong>Vé Phòng VIP</strong> và kết bạn mời vào phòng!
-                                </p>
-                            </div>
-                            <div className="kb-lobby-wallet-card__actions">
-                                <button
-                                    type="button"
-                                    className="pbtn pbtn--primary pbtn--sm"
-                                    onClick={() =>
-                                        auth?.openAuthModal(
-                                            "register",
-                                            "Tạo tài khoản miễn phí để nhận 2 Hoa Hồng Free, điểm danh 7 ngày, đổi Avatar và kết bạn!"
-                                        )
-                                    }
-                                >
-                                    <PixelIcon name="sparkles" size={14} />
-                                    🚀 Đăng ký nhận quà Free
-                                </button>
-                                <button
-                                    type="button"
-                                    className="pbtn pbtn--secondary pbtn--sm"
-                                    onClick={() => auth?.openAuthModal("login")}
-                                >
-                                    Đăng nhập
-                                </button>
-                            </div>
-                        </>
-                    )}
-                </section>
+                <div className="lobby-bento-grid">
+                    <section className="p-panel kb-lobby-wallet-panel" aria-label="Ví MicXu, Điểm Danh Free và Cửa Hàng Quà">
+                        <div className="p-panel-head">
+                            <PixelIcon name="gift" size={16} />
+                            <span>{player ? "Ví MicXu & Quà Tặng" : "Tài khoản & Quà Free"}</span>
+                        </div>
+                        <div className="p-panel-body kb-lobby-wallet-body">
+                            {player ? (
+                                <>
+                                    <div className="kb-lobby-wallet-card__stats kb-lobby-wallet-card__stats--centered">
+                                        <span className="kb-coin-chip">
+                                            <PixelIcon name="coin" size={13} />
+                                            <strong>{player.coinBalance.toLocaleString("vi-VN")}</strong> MicXu
+                                        </span>
+                                        <span className="p-chip p-chip--sage">
+                                            🎁 {Object.values(player.inventory).reduce((s, q) => s + Math.max(0, q), 0)} quà
+                                        </span>
+                                        <span className="p-chip">
+                                            🔥 {player.checkinStreak}/7 ngày
+                                        </span>
+                                        {player.vipActive && (
+                                            <span className="p-chip p-chip--mustard">🎟️ VIP</span>
+                                        )}
+                                    </div>
+                                    <p className="p-tiny p-muted kb-center-text">
+                                        Điểm danh mỗi ngày để nhận quà miễn phí và tích MicXu đổi Vé Phòng VIP.
+                                    </p>
+                                    <div className="kb-lobby-wallet-card__actions kb-lobby-wallet-card__actions--grid">
+                                        <button
+                                            type="button"
+                                            className="pbtn pbtn--primary pbtn--sm kb-gift-checkin-btn"
+                                            onClick={() => {
+                                                setGiftShopTab("checkin");
+                                                setGiftShopOpen(true);
+                                            }}
+                                        >
+                                            <PixelIcon name="star" size={14} />
+                                            {player.checkedInToday ? "Lịch điểm danh" : "Điểm danh Quà Free"}
+                                            {!player.checkedInToday && <span className="kb-notif-dot" />}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="pbtn pbtn--secondary pbtn--sm"
+                                            onClick={() => {
+                                                setGiftShopTab("shop");
+                                                setGiftShopOpen(true);
+                                            }}
+                                        >
+                                            <PixelIcon name="gift" size={14} />
+                                            Cửa hàng Quà
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="pbtn pbtn--sm"
+                                            onClick={() => {
+                                                setGiftShopTab("vip");
+                                                setGiftShopOpen(true);
+                                            }}
+                                        >
+                                            <PixelIcon name="crown" size={14} />
+                                            Đổi Vé Phòng VIP
+                                        </button>
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <p className="kb-guest-promo-text">
+                                        Tạo tài khoản miễn phí để nhận <strong>2 Hoa Hồng</strong>, đổi Avatar,
+                                        điểm danh tích <strong>MicXu</strong> và kết bạn mời vào phòng.
+                                    </p>
+                                    <div className="kb-lobby-wallet-card__actions kb-lobby-wallet-card__actions--centered">
+                                        <button
+                                            type="button"
+                                            className="pbtn pbtn--primary pbtn--sm"
+                                            onClick={() => auth?.openAuthModal("register")}
+                                        >
+                                            <PixelIcon name="sparkles" size={14} />
+                                            Đăng ký nhận quà Free
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="pbtn pbtn--secondary pbtn--sm"
+                                            onClick={() => auth?.openAuthModal("login")}
+                                        >
+                                            Đăng nhập
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </section>
 
-                <SupporterTipBox
-                    playerName={userName}
-                    onOpenVipShop={() => {
-                        setGiftShopTab("vip");
-                        setGiftShopOpen(true);
-                    }}
-                    onPassChanged={(code, type) => {
-                        setPassCode(code);
-                        setPassType(type);
-                        if (auth?.refreshProfile) {
-                            void auth.refreshProfile();
-                        }
-                    }}
-                />
+                    <SupporterTipBox
+                        playerName={userName}
+                        onOpenVipShop={() => {
+                            setGiftShopTab("vip");
+                            setGiftShopOpen(true);
+                        }}
+                        onPassChanged={(code, type) => {
+                            setPassCode(code);
+                            setPassType(type);
+                            if (auth?.refreshProfile) {
+                                void auth.refreshProfile();
+                            }
+                        }}
+                    />
+                </div>
             </div>
 
             <GiftShopModal

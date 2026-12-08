@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PixelIcon from "../components/ui/PixelIcon";
 import { adminService, getAdminErrorCode, getAdminErrorMessage } from "../services/adminService";
+import { storage } from "../utils/storage";
 
 const loginErrorMessage = (error: unknown): string => {
     switch (getAdminErrorCode(error)) {
@@ -31,6 +32,7 @@ const AdminLoginPage: React.FC = () => {
         adminService.me()
             .then(() => {
                 if (!cancelled) {
+                    storage.setAdminSessionHint(true);
                     navigate("/admin", { replace: true });
                 }
             })
@@ -57,6 +59,7 @@ const AdminLoginPage: React.FC = () => {
         setLoading(true);
         try {
             await adminService.login(username.trim(), password);
+            storage.setAdminSessionHint(true);
             navigate("/admin", { replace: true });
         } catch (loginError) {
             setError(loginErrorMessage(loginError));

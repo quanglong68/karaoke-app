@@ -76,6 +76,16 @@ public class AdminAuthService {
         return sessionTtlSeconds;
     }
 
+    public boolean isAdminUsername(String username) {
+        String normalized = normalizeUsername(username);
+        if (normalized.isEmpty() || normalized.length() > MAX_USERNAME_LENGTH) {
+            return false;
+        }
+        return adminRepository.findByUsername(normalized)
+                .filter(AdminEntity::isEnabled)
+                .isPresent();
+    }
+
     @Transactional
     public LoginResult login(String username, String password, String ip, String userAgent) {
         String normalizedUsername = normalizeUsername(username);

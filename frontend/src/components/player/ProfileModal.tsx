@@ -19,7 +19,6 @@ export default function ProfileModal() {
 
     const [displayName, setDisplayName] = useState("");
     const [bio, setBio] = useState("");
-    const [selectedPreset, setSelectedPreset] = useState<string>("");
     const [savingProfile, setSavingProfile] = useState(false);
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
     const [showPwdBox, setShowPwdBox] = useState(false);
@@ -28,7 +27,8 @@ export default function ProfileModal() {
     const [showPwdText, setShowPwdText] = useState(false);
     const [savingPwd, setSavingPwd] = useState(false);
     const [copiedTag, setCopiedTag] = useState(false);
-    const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [successPopup, setSuccessPopup] = useState<{ title: string; message: string } | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
     const playerId = player?.id ?? null;
@@ -37,54 +37,64 @@ export default function ProfileModal() {
         if (profileModalOpen && player) {
             setDisplayName(player.displayName);
             setBio(player.bio || "");
-            setSelectedPreset(player.avatarUrl.startsWith("preset:") ? player.avatarUrl.slice(7) : "");
-            setFeedback(null);
+            setErrorMsg(null);
+            setSuccessPopup(null);
             setShowPwdBox(false);
             setCurrentPassword("");
             setNewPassword("");
         }
-        // Only reset form + feedback when the modal opens or active account switches,
+        // Only reset form + popups when the modal opens or active account switches,
         // NOT on every profile/avatar save that updates the player object.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [profileModalOpen, playerId]);
 
     if (!profileModalOpen || !player) return null;
 
+    const hasProfileChanges =
+        displayName.trim() !== player.displayName ||
+        bio.trim() !== (player.bio || "");
+
     const handleSaveProfile = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (savingProfile) return;
+        if (savingProfile || !hasProfileChanges) return;
         const trimmedName = displayName.trim();
         if (!trimmedName || trimmedName.length > 32) {
-            setFeedback({ type: "error", text: "Tên hiển thị phải từ 1 đến 32 ký tự." });
+            setErrorMsg("Tên hiển thị phải từ 1 đến 32 ký tự.");
             return;
         }
         setSavingProfile(true);
-        setFeedback(null);
+        setErrorMsg(null);
         try {
             const updated = await playerAuthService.updateProfile({
                 displayName: trimmedName,
                 bio: bio.trim(),
-                avatarPreset: selectedPreset || undefined,
             });
             updatePlayerState(updated);
-            setFeedback({ type: "success", text: "Đã lưu hồ sơ của bạn!" });
+            setDisplayName(updated.displayName);
+            setBio(updated.bio || "");
+            setSuccessPopup({
+                title: "Lưu hồ sơ thành công!",
+                message: "Tên hiển thị và tiểu sử mới của bạn đã được cập nhật.",
+            });
         } catch (err) {
-            setFeedback({ type: "error", text: getApiErrorMessage(err, "Chưa lưu được hồ sơ.") });
+            setErrorMsg(getApiErrorMessage(err, "Chưa lưu được hồ sơ."));
         } finally {
             setSavingProfile(false);
         }
     };
 
     const handlePickPreset = async (presetId: string) => {
-        setSelectedPreset(presetId);
         setSavingProfile(true);
-        setFeedback(null);
+        setErrorMsg(null);
         try {
             const updated = await playerAuthService.updateProfile({ avatarPreset: presetId });
             updatePlayerState(updated);
-            setFeedback({ type: "success", text: "Đã đổi Avatar mới!" });
+            setSuccessPopup({
+                title: "Đổi Avatar thành công!",
+                message: "Ảnh đại diện mới đã được áp dụng.",
+            });
         } catch (err) {
-            setFeedback({ type: "error", text: getApiErrorMessage(err, "Chưa đổi được Avatar.") });
+            setErrorMsg(getApiErrorMessage(err, "Chưa đổi được Avatar."));
         } finally {
             setSavingProfile(false);
         }
@@ -95,18 +105,20 @@ export default function ProfileModal() {
         e.target.value = "";
         if (!file) return;
         if (file.size > 2 * 1024 * 1024) {
-            setFeedback({ type: "error", text: "Ảnh vượt quá 2MB. Bạn chọn ảnh nhẹ hơn nhé!" });
+            setErrorMsg("Ảnh vượt quá 2MB. Vui lòng chọn ảnh nhẹ hơn.");
             return;
         }
         setUploadingAvatar(true);
-        setFeedback(null);
+        setErrorMsg(null);
         try {
             const updated = await playerAuthService.uploadAvatar(file);
             updatePlayerState(updated);
-            setSelectedPreset("");
-            setFeedback({ type: "success", text: "Đã tải lên ảnh đại diện mới (tự cắt vuông 256×256)!" });
+            setSuccessPopup({
+                title: "Đổi ảnh đại diện thành công!",
+                message: "Ảnh đại diện mới của bạn đã được tải lên và cập nhật.",
+            });
         } catch (err) {
-            setFeedback({ type: "error", text: getApiErrorMessage(err, "Không thể tải ảnh lên lúc này.") });
+            setErrorMsg(getApiErrorMessage(err, "Không thể tải ảnh lên lúc này."));
         } finally {
             setUploadingAvatar(false);
         }
@@ -116,11 +128,11 @@ export default function ProfileModal() {
         e.preventDefault();
         if (savingPwd) return;
         if (newPassword.length < 6) {
-            setFeedback({ type: "error", text: "Mật khẩu mới cần tối thiểu 6 ký tự." });
+            setErrorMsg("Mật khẩu mới cần tối thiểu 6 ký tự.");
             return;
         }
         setSavingPwd(true);
-        setFeedback(null);
+        setErrorMsg(null);
         try {
             const res = await playerAuthService.changePassword({
                 currentPassword: player.hasPassword ? currentPassword : undefined,
@@ -130,9 +142,12 @@ export default function ProfileModal() {
             setCurrentPassword("");
             setNewPassword("");
             setShowPwdBox(false);
-            setFeedback({ type: "success", text: "Đã cập nhật mật khẩu và làm mới phiên bảo mật!" });
+            setSuccessPopup({
+                title: "Đổi mật khẩu thành công!",
+                message: "Mật khẩu mới đã được áp dụng cho tài khoản của bạn.",
+            });
         } catch (err) {
-            setFeedback({ type: "error", text: getApiErrorMessage(err, "Đổi mật khẩu thất bại.") });
+            setErrorMsg(getApiErrorMessage(err, "Đổi mật khẩu thất bại."));
         } finally {
             setSavingPwd(false);
         }
@@ -195,18 +210,15 @@ export default function ProfileModal() {
                     </div>
                 </div>
 
-                {feedback && (
-                    <div
-                        className={feedback.type === "error" ? "kb-inline-error" : "kb-inline-success"}
-                        role="status"
-                    >
-                        {feedback.text}
+                {errorMsg && (
+                    <div className="kb-inline-error" role="alert">
+                        {errorMsg}
                     </div>
                 )}
 
                 <section className="kb-profile-section">
                     <div className="kb-profile-section__head">
-                        <h4>🖼️ Đổi ảnh đại diện</h4>
+                        <h4>🖼️ Ảnh đại diện</h4>
                         <div>
                             <input
                                 ref={fileInputRef}
@@ -222,7 +234,7 @@ export default function ProfileModal() {
                                 onClick={() => fileInputRef.current?.click()}
                             >
                                 <PixelIcon name="upload" size={14} />
-                                {uploadingAvatar ? "Đang tải lên..." : "Tải ảnh từ máy (≤ 2MB)"}
+                                {uploadingAvatar ? "Đang tải..." : "Tải ảnh (≤ 2MB)"}
                             </button>
                         </div>
                     </div>
@@ -285,10 +297,26 @@ export default function ProfileModal() {
                             disabled={savingProfile}
                         />
                     </div>
-                    <button type="submit" className="pbtn pbtn--secondary" disabled={savingProfile}>
-                        <PixelIcon name="check" size={15} />
-                        {savingProfile ? "Đang lưu..." : "Lưu thay đổi hồ sơ"}
-                    </button>
+                    {hasProfileChanges && (
+                        <div className="kb-profile-save-bar">
+                            <button
+                                type="button"
+                                className="pbtn pbtn--ghost pbtn--sm"
+                                disabled={savingProfile}
+                                onClick={() => {
+                                    setDisplayName(player.displayName);
+                                    setBio(player.bio || "");
+                                    setErrorMsg(null);
+                                }}
+                            >
+                                Hủy
+                            </button>
+                            <button type="submit" className="pbtn pbtn--primary pbtn--sm" disabled={savingProfile}>
+                                <PixelIcon name="check" size={15} />
+                                {savingProfile ? "Đang lưu..." : "Lưu thay đổi"}
+                            </button>
+                        </div>
+                    )}
                 </form>
 
                 <section className="kb-profile-section">
@@ -354,6 +382,24 @@ export default function ProfileModal() {
                     )}
                 </section>
             </div>
+
+            {successPopup && (
+                <div className="kb-confirm-scrim" role="alertdialog" aria-modal="true" aria-labelledby="kb-confirm-title">
+                    <div className="kb-confirm-dialog">
+                        <div className="kb-confirm-dialog__icon" aria-hidden="true">✅</div>
+                        <h3 id="kb-confirm-title" className="kb-confirm-dialog__title">{successPopup.title}</h3>
+                        <p className="kb-confirm-dialog__msg">{successPopup.message}</p>
+                        <button
+                            type="button"
+                            className="pbtn pbtn--primary kb-confirm-dialog__ok"
+                            onClick={() => setSuccessPopup(null)}
+                            autoFocus
+                        >
+                            OK
+                        </button>
+                    </div>
+                </div>
+            )}
         </Modal>
     );
 }

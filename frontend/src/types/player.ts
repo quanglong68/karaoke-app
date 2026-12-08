@@ -47,10 +47,18 @@ export interface PlayerProfile {
     createdAt: string;
 }
 
+export interface AdminLoginInfo {
+    username: string;
+    role: string;
+    expiresAt: string;
+}
+
 export interface AuthResponse {
-    token: string;
-    player: PlayerProfile;
+    token: string | null;
+    player: PlayerProfile | null;
     isNewAccount: boolean;
+    role?: "PLAYER" | "ADMIN" | string;
+    admin?: AdminLoginInfo | null;
 }
 
 export interface BuyVipPassResponse {
