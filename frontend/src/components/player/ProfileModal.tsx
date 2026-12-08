@@ -31,6 +31,8 @@ export default function ProfileModal() {
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+    const playerId = player?.id ?? null;
+
     useEffect(() => {
         if (profileModalOpen && player) {
             setDisplayName(player.displayName);
@@ -41,7 +43,10 @@ export default function ProfileModal() {
             setCurrentPassword("");
             setNewPassword("");
         }
-    }, [profileModalOpen, player]);
+        // Only reset form + feedback when the modal opens or active account switches,
+        // NOT on every profile/avatar save that updates the player object.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [profileModalOpen, playerId]);
 
     if (!profileModalOpen || !player) return null;
 

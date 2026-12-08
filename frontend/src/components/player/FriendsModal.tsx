@@ -32,16 +32,18 @@ export default function FriendsModal() {
     const [busyKey, setBusyKey] = useState<string | null>(null);
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+    const playerId = player?.id ?? null;
+
     useEffect(() => {
         if (friendsOpen) {
             setTab(friendsTab);
             setFeedback(null);
-            if (player) {
+            if (playerId) {
                 setLoading(true);
                 void refreshFriends().finally(() => setLoading(false));
             }
         }
-    }, [friendsOpen, friendsTab, player, refreshFriends]);
+    }, [friendsOpen, friendsTab, playerId, refreshFriends]);
 
     if (!friendsOpen) return null;
 
