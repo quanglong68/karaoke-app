@@ -457,9 +457,9 @@ textarea.p-input {
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(24, 16, 22, 0.78);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(18, 12, 16, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   animation: fadeIn 180ms ease both;
 }
 
@@ -470,13 +470,13 @@ textarea.p-input {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #fff8ea;
-  background-color: var(--panel);
-  opacity: 1;
+  background: #fff8ea !important;
+  background-color: #fff8ea !important;
+  opacity: 1 !important;
   isolation: isolate;
   border: var(--border-w) solid var(--ink);
   border-radius: var(--radius);
-  box-shadow: 0 24px 60px rgba(15, 10, 14, 0.45), 8px 8px 0 rgba(40, 28, 36, 0.42);
+  box-shadow: 0 24px 60px rgba(15, 10, 14, 0.55), 8px 8px 0 rgba(40, 28, 36, 0.48);
   animation: modalIn 180ms ease-out both;
 }
 
@@ -490,8 +490,8 @@ textarea.p-input {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  background: #f4e3c6;
-  background-color: var(--paper-2);
+  background: #f4e3c6 !important;
+  background-color: #f4e3c6 !important;
   border-bottom: var(--border-w) solid var(--ink);
   flex-shrink: 0;
   z-index: 2;
@@ -507,8 +507,8 @@ textarea.p-input {
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  background: #fff8ea;
-  background-color: var(--panel);
+  background: #fff8ea !important;
+  background-color: #fff8ea !important;
   overflow-y: auto;
   flex: 1;
   min-height: 0;
@@ -5022,7 +5022,7 @@ input[type="file"].p-input::file-selector-button {
   padding: 6px 8px;
   font-size: 0.78rem;
   color: #3b2200;
-  background: rgba(255, 255, 255, 0.72);
+  background: #fffdf5;
   border: 1.5px solid #6b4200;
   border-radius: 6px;
 }
