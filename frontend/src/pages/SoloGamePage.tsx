@@ -5,7 +5,6 @@ import GameMain, { type MobileGameTab } from "../components/game/GameMain";
 import StageFrame from "../components/game/StageFrame";
 import VideoStage from "../components/game/VideoStage";
 import PerformancePanel from "../components/game/PerformancePanel";
-import SupporterTipBox from "../components/support/SupporterTipBox";
 import PixelIcon from "../components/ui/PixelIcon";
 import PixelAvatar from "../components/ui/PixelAvatar";
 import Mascot from "../components/ui/Mascot";
@@ -591,7 +590,7 @@ export default function SoloGamePage() {
     );
 
     const rightPanel = (
-        <aside className="p-panel chat-panel kb-solo-right" aria-label="Danh sách bài hát Solo và tiếp tế server">
+        <aside className="p-panel chat-panel kb-solo-right" aria-label="Danh sách bài hát Solo và tiêu chí chấm điểm AI">
             <div className="p-panel-head">
                 <PixelIcon name="music" size={16} />
                 <span>Danh sách bài đang thi ({songs.length})</span>
@@ -617,7 +616,15 @@ export default function SoloGamePage() {
                 })}
             </div>
             <div className="kb-solo-tip-wrap">
-                <SupporterTipBox playerName={userName} compact />
+                <div className="p-panel" style={{ padding: "12px 14px" }}>
+                    <p className="p-tiny" style={{ margin: "0 0 6px", fontWeight: 800 }}>
+                        <PixelIcon name="sparkles" size={13} /> Tiêu chí chấm điểm AI
+                    </p>
+                    <p className="p-tiny p-muted" style={{ margin: 0, lineHeight: 1.5 }}>
+                        • <strong>Cao độ giai điệu (Pitch DTW):</strong> Đối chiếu biến thiên cao độ giọng hát (bất biến tông nam/nữ) theo đường vocal mẫu.
+                        <br />• <strong>Độ khớp lời:</strong> So khớp ca từ tiếng Việt theo thời gian thực khi bật micro.
+                    </p>
+                </div>
             </div>
         </aside>
     );

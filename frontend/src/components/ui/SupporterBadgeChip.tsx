@@ -36,10 +36,10 @@ export default function SupporterBadgeChip({ badge }: SupporterBadgeChipProps) {
     return (
         <span
             className="kb-badge-chip kb-badge-chip--supporter"
-            title="Nhà tài trợ Mì Tôm cứu đói chủ server"
+            title="Người ủng hộ duy trì máy chủ Karaoke Battle"
         >
             <PixelIcon name="crown" size={11} />
-            Mì Tôm
+            Supporter
         </span>
     );
 }

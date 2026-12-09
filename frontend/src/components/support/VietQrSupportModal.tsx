@@ -278,10 +278,10 @@ export default function VietQrSupportModal({
         <Modal
             title={
                 order?.status === "PAID"
-                    ? "🎉 Thanh toán thành công!"
+                    ? "Thanh toán thành công"
                     : isDevDonateNoCoins
-                        ? "💝 Ủng hộ duy trì server"
-                        : "🪙 Nạp MicXu"
+                        ? "Ủng hộ duy trì máy chủ"
+                        : "Nạp MicXu mở Khung Quà & Vé Phòng VIP"
             }
             icon="crown"
             onClose={handleResetAndClose}
@@ -307,13 +307,13 @@ export default function VietQrSupportModal({
                                     className={`kb-auth-tab${purpose === "DONATE_DEV" ? " is-active" : ""}`}
                                     onClick={() => setPurpose("DONATE_DEV")}
                                 >
-                                    💝 Ủng hộ server (không nhận Xu)
+                                    Ủng hộ duy trì máy chủ
                                 </button>
                             </div>
                         ) : (
                             <div className="kb-guest-donate-note">
                                 <span>
-                                    💝 Chế độ <strong>Ủng hộ duy trì server</strong> (không nhận MicXu / vé phòng).
+                                    Chế độ <strong>Ủng hộ duy trì máy chủ</strong> (không quy đổi MicXu / vé phòng).
                                 </span>
                                 {auth && (
                                     <button
@@ -385,11 +385,11 @@ export default function VietQrSupportModal({
                                         <div className="kb-perk-card__headline">
                                             <PixelIcon name="heart" size={16} />
                                             <strong>
-                                                💝 Cảm ơn bạn ủng hộ {parsedAmount.toLocaleString("vi-VN")}đ duy trì server (không nhận Xu)
+                                                Cảm ơn bạn ủng hộ {parsedAmount.toLocaleString("vi-VN")}đ duy trì máy chủ
                                             </strong>
                                         </div>
                                         <p className="p-tiny">
-                                            Khoản ủng hộ được cộng trực tiếp vào <strong>Quỹ duy trì server</strong> và vinh danh trên{" "}
+                                            Khoản ủng hộ được cộng trực tiếp vào <strong>Quỹ duy trì máy chủ</strong> và vinh danh trên{" "}
                                             <strong>Bảng Vàng Mạnh Thường Quân</strong> (không quy đổi thành MicXu).
                                         </p>
                                         {qualifiesPremium && (
@@ -439,7 +439,7 @@ export default function VietQrSupportModal({
                             className="p-input"
                             type="text"
                             maxLength={32}
-                            placeholder="VD: Mạnh Thường Quân KTX"
+                            placeholder="VD: Nguyễn Minh Anh"
                             value={payerName}
                             onChange={(e) => setPayerName(e.target.value)}
                         />
@@ -474,7 +474,7 @@ export default function VietQrSupportModal({
                                 ? "Đang tạo mã VietQR..."
                                 : benefit.valid
                                     ? isDevDonateNoCoins
-                                        ? `Lấy mã VietQR Donate (${parsedAmount.toLocaleString("vi-VN")}đ)`
+                                        ? `Lấy mã VietQR Ủng hộ (${parsedAmount.toLocaleString("vi-VN")}đ)`
                                         : `Lấy mã VietQR (${parsedAmount.toLocaleString("vi-VN")}đ · +${coinBenefit.coins.toLocaleString("vi-VN")} Xu)`
                                     : "Nhập tối thiểu 3.000đ"}
                         </button>
@@ -511,7 +511,7 @@ export default function VietQrSupportModal({
                                     {order.amountVnd.toLocaleString("vi-VN")}đ
                                 </strong>{" "}
                                 {orderIsDevNoCoins
-                                    ? "(Donate Dev · không nhận Xu)"
+                                    ? "(Ủng hộ duy trì máy chủ)"
                                     : `(+${orderCoins.toLocaleString("vi-VN")} MicXu)`}
                             </p>
                             <p>
@@ -583,15 +583,15 @@ export default function VietQrSupportModal({
                 {order && order.status === "PAID" && (
                     <div className="kb-qr-celebrate">
                         <div className="kb-pixel-confetti" aria-hidden="true">
-                            ★ 👑 ✨ 🍜 ★
+                            ★ 👑 ✨ 🎤 ★
                         </div>
                         <p>
                             Cảm ơn <strong>{order.payerName}</strong> đã chuyển{" "}
                             <strong>{order.amountVnd.toLocaleString("vi-VN")}đ</strong>!
                             {orderIsDevNoCoins ? (
                                 <>
-                                    {" "}Tên bạn đã được <strong>vinh danh trên Bảng Vàng Top Donate</strong>
-                                    {order.passType === "PREMIUM" && " cùng danh hiệu 👑 PREMIUM"} — cảm ơn bạn rất nhiều! 🥹
+                                    {" "}Tên bạn đã được <strong>vinh danh trên Bảng Vàng Mạnh Thường Quân</strong>
+                                    {order.passType === "PREMIUM" && " cùng danh hiệu 👑 PREMIUM"} — cảm ơn bạn đã đồng hành cùng máy chủ!
                                 </>
                             ) : (
                                 <>
@@ -625,7 +625,7 @@ export default function VietQrSupportModal({
                             onClick={handleResetAndClose}
                         >
                             <PixelIcon name="check" size={15} />
-                            Quay lại bung lụa thôi!
+                            Hoàn tất &amp; quay lại
                         </button>
                     </div>
                 )}

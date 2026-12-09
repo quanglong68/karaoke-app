@@ -107,7 +107,11 @@ export default function GiftShopModal({
                 }
             } catch {
                 if (!cancelled) {
-                    setFeedback({ type: "error", text: "Chưa tải được dữ liệu Ví Xu lúc này. Bạn thử mở lại nhé!" });
+                    setPopupAlert({
+                        type: "error",
+                        title: "Không tải được Ví MicXu",
+                        message: "Chưa tải được dữ liệu Ví MicXu lúc này. Bạn thử mở lại nhé!",
+                    });
                 }
             } finally {
                 if (!cancelled) setLoading(false);

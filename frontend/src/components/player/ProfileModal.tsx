@@ -334,7 +334,7 @@ export default function ProfileModal() {
                             className="pbtn pbtn--danger pbtn--sm"
                             onClick={() => void logout()}
                         >
-                            <PixelIcon name="logout" size={14} />
+                            <PixelIcon name="door" size={14} />
                             Đăng xuất
                         </button>
                     </div>

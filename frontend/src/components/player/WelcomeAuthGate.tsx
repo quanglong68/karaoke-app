@@ -359,14 +359,34 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
                             <div className="p-divider">hoặc</div>
 
                             {!guestInputOpen ? (
-                                <button
-                                    type="button"
-                                    className="pbtn pbtn--secondary pbtn--block"
-                                    onClick={handleQuickGuestClick}
-                                >
-                                    <PixelIcon name="mic" size={16} />
-                                    Chơi nhanh không cần đăng nhập
-                                </button>
+                                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                                    <button
+                                        type="button"
+                                        className="pbtn pbtn--secondary pbtn--block"
+                                        onClick={() => {
+                                            const demoName = guestName.trim() || "Khách trải nghiệm";
+                                            storage.setUserName(demoName);
+                                            storage.setGuestEntered(true);
+                                            navigate("/solo", {
+                                                state: {
+                                                    playerName: demoName,
+                                                    avatarSeed: demoName,
+                                                },
+                                            });
+                                        }}
+                                    >
+                                        <PixelIcon name="mic" size={16} />
+                                        Hát thử Solo AI ngay (không cần đăng nhập)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="pbtn pbtn--ghost pbtn--block"
+                                        onClick={handleQuickGuestClick}
+                                    >
+                                        <PixelIcon name="users" size={16} />
+                                        Chơi nhanh không cần đăng nhập
+                                    </button>
+                                </div>
                             ) : (
                                 <form className="kb-welcome-guest-box" onSubmit={handleConfirmGuest}>
                                     <div className="kb-welcome-guest-row">

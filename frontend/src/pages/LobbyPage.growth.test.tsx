@@ -149,6 +149,33 @@ describe("LobbyPage Solo Challenge & Hũ Mì Tôm", () => {
             expect(screen.getByRole("button", { name: /Thuộc giai điệu rồi · Vào hát luôn/i })).toBeInTheDocument();
         });
         expect(screen.queryByRole("button", { name: /Đập chuông/i })).not.toBeInTheDocument();
+        expect(screen.queryByText(/Quỹ Duy Trì Server/i)).not.toBeInTheDocument();
+    });
+
+    it("ẩn hoàn toàn bảng Top Mạnh Thường Quân khi chưa có giao dịch ủng hộ nào tháng này", async () => {
+        vi.mocked(supportService.getSummary).mockResolvedValueOnce({
+            monthlyRaisedVnd: 0,
+            monthlyGoalVnd: 300000,
+            partyPassPriceVnd: 3000,
+            partyPassDurationHours: 32,
+            partyPassMaxPlayers: 8,
+            recentSupporters: [],
+            topSupporters: [],
+            sepayConfigured: true,
+            sleepCompensationNote: "",
+        });
+
+        render(
+            <MemoryRouter>
+                <LobbyPage />
+            </MemoryRouter>
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText(/0đ \/ 300\.000đ/i)).toBeInTheDocument();
+        });
+        expect(screen.queryByText(/Top Mạnh Thường Quân/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/\(0 Xu\)/i)).not.toBeInTheDocument();
     });
 
     it("hiển thị trạng thái lỗi và nút Tải lại khi Hũ Mì Tôm gặp lỗi mạng", async () => {

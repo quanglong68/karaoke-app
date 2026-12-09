@@ -81,7 +81,7 @@ describe("Player Account, Avatar & 2-Way Guest Friend Lock UI", () => {
         );
 
         const regBtn = screen.getByRole("button", { name: /Đăng ký \/ Đăng nhập ngay/i });
-        const devBtn = screen.getByRole("button", { name: /Ủng hộ duy trì server/i });
+        const devBtn = screen.getByRole("button", { name: /Ủng hộ duy trì máy chủ/i });
         fireEvent.click(regBtn);
         fireEvent.click(devBtn);
         expect(onRegister).toHaveBeenCalledTimes(1);

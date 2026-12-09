@@ -60,9 +60,9 @@ class GiftWalletServiceTest {
         assertThrows(AppException.class, () -> giftWalletService.buyGift(
                 new GiftWalletService.BuyGiftRequest(wallet.walletCode(), "super_stage", 1)));
 
-        // 4. Donate 50,000đ linked to wallet -> credits +600 MicXu (+20% PREMIUM bonus)
+        // 4. Top-up / Party Pass 50,000đ linked to wallet -> credits +600 MicXu (+20% PREMIUM bonus)
         var order = supportPaymentService.createOrder(new SupportPaymentService.CreateSupportOrderRequest(
-                "DONATE", 50_000, "Ca Sĩ A", "Ủng hộ", null, wallet.walletCode()));
+                "PARTY_PASS", 50_000, "Ca Sĩ A", "Ủng hộ", null, wallet.walletCode()));
         assertEquals(600, order.grantedCoins());
         assertEquals(wallet.walletCode(), order.walletCode());
 

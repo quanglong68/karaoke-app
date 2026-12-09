@@ -7,4 +7,6 @@ backend/.env
 backend/.env.*
 backups/
 backend/data/*.backup-*.json
-backend/cloudflared*.exe
+backend/cloudflared*.exe*
+backend/data/videos/*.mp4
+backend/src/main/resources/static/videos/*.mp4

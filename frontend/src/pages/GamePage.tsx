@@ -459,7 +459,7 @@ export default function GamePage() {
                 break;
             case "GIFT":
                 if (message.content && typeof message.content === "object") {
-                    const payload = message.content as GiftBroadcast;
+                    const payload = message.content as unknown as GiftBroadcast;
                     playSound(payload.tier === "PREMIUM" ? "success.mp3" : "ting.mp3");
                     const comboKey = `${payload.senderName}|${payload.giftId}|${payload.targetName}`;
                     const durationMs = payload.effect === "super_stage" ? 4800 : 3400;

@@ -123,18 +123,18 @@ export default function SoloChallengeModal({
     };
 
     const handleEnterSoloRoom = () => {
-        if (!playerName.trim()) {
-            onRequireName();
-            return;
-        }
         if (!challenge || activePlaylist.length === 0) return;
+        const resolvedName = playerName.trim() || "Khách trải nghiệm";
+        if (!playerName.trim()) {
+            void onRequireName;
+        }
         onClose();
         navigate("/solo", {
             state: {
                 songs: activePlaylist,
                 challenge,
-                playerName: playerName.trim(),
-                avatarSeed,
+                playerName: resolvedName,
+                avatarSeed: avatarSeed || resolvedName,
             },
         });
     };

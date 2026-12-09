@@ -144,15 +144,15 @@ describe("EndGameModal & Custom VietQR Donate Flow", () => {
             expect(screen.getByText("Minh Khôi")).toBeInTheDocument();
         });
 
-        fireEvent.click(screen.getByRole("button", { name: /Ủng hộ server \(0 Xu\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: /Ủng hộ duy trì server/i }));
+        fireEvent.click(screen.getByRole("button", { name: /Ủng hộ duy trì máy chủ/i }));
+        fireEvent.click(screen.getByRole("button", { name: /Ủng hộ duy trì máy chủ \(không cần tài khoản\)/i }));
 
         const amountInput = screen.getByLabelText(/Số tiền ủng hộ/i);
         fireEvent.change(amountInput, { target: { value: "2000" } });
         expect(screen.getByRole("button", { name: /Nhập tối thiểu 3\.000đ/i })).toBeDisabled();
 
         fireEvent.change(amountInput, { target: { value: "15000" } });
-        expect(screen.getByText(/ủng hộ 15\.000đ duy trì server/i)).toBeInTheDocument();
+        expect(screen.getByText(/ủng hộ 15\.000đ duy trì máy chủ/i)).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole("button", { name: /Lấy mã VietQR/i }));
 
