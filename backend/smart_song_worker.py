@@ -8,6 +8,7 @@ Smart Song Media Worker for Karaoke Admin:
 """
 
 import argparse
+import gc
 import glob
 import json
 import os
@@ -119,7 +120,11 @@ def separate_vocals_mdx(mix_wav_path: str, output_wav_path: str, model_path: str
     max_uvr_threads = max(1, int(os.environ.get("UVR_NUM_THREADS", "2")))
     sess_opts.intra_op_num_threads = min(max_uvr_threads, max(1, (os.cpu_count() or 2)))
     sess_opts.inter_op_num_threads = 1
-    sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    sess_opts.enable_cpu_mem_arena = False
+    sess_opts.enable_mem_pattern = False
+    sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+    sess_opts.add_session_config_entry("session.set_denormal_as_zero", "1")
     available_providers = ort.get_available_providers()
     preferred_providers = [
         p
@@ -242,6 +247,8 @@ def separate_vocals_mdx(mix_wav_path: str, output_wav_path: str, model_path: str
     vocals = result[:, pad_front : pad_front + orig_samples] * MDX_COMPENSATE
     vocals = np.clip(vocals, -1.0, 1.0)
     sf.write(output_wav_path, vocals.T, MDX_SR, subtype="PCM_16")
+    del session, audio, padded, result, weight_sum, vocals
+    gc.collect()
 
 
 def extract_pitch_contour(vocal_path: str) -> list[float]:
