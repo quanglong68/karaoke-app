@@ -292,8 +292,6 @@ def pick_best_subtitle(out_dir: str) -> str | None:
 PIPED_API_INSTANCES = [
     "https://pipedapi.kavin.rocks",
     "https://api.piped.private.coffee",
-    "https://pipedapi.tokhmi.xyz",
-    "https://pipedapi.moomoo.me",
 ]
 
 
@@ -309,6 +307,37 @@ def _is_tcp_reachable(url_str: str, timeout_sec: float = 0.8) -> bool:
         with socket.create_connection((host, port), timeout=timeout_sec):
             return True
     except OSError:
+        return False
+
+
+def _is_proxy_healthy(proxy_url: str, timeout_sec: float = 3.0) -> bool:
+    """Verify the SOCKS/HTTP proxy both accepts TCP and completes outbound requests."""
+    if not _is_tcp_reachable(proxy_url, 0.8):
+        return False
+    curl_exe = shutil.which("curl")
+    if not curl_exe:
+        return True
+    check_proxy = proxy_url.replace("socks5://", "socks5h://", 1)
+    try:
+        proc = subprocess.run(
+            [
+                curl_exe,
+                "-fsS",
+                "--max-time",
+                str(int(max(1, round(timeout_sec)))),
+                "--proxy",
+                check_proxy,
+                "https://www.youtube.com/generate_204",
+                "-o",
+                os.devnull,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout_sec + 1.0,
+            check=False,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
         return False
 
 
@@ -333,7 +362,7 @@ def _try_piped_fallback(video_id: str, out_dir: str, ffmpeg_exe: str) -> dict | 
                 f"{api_base}/streams/{video_id}",
                 headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
             )
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            with urllib.request.urlopen(req, timeout=5) as resp:
                 data = json.loads(resp.read().decode("utf-8", errors="replace"))
             duration = float(data.get("duration") or 0)
             if duration <= 0 or duration > MAX_YOUTUBE_DURATION_SEC:
@@ -404,7 +433,7 @@ def cmd_youtube(args: argparse.Namespace) -> None:
     pot_url = (os.environ.get("YTDLP_POT_URL") or "").strip()
     cookies_file = (os.environ.get("YTDLP_COOKIES_FILE") or "").strip()
 
-    proxy_ok = _is_tcp_reachable(proxy_url)
+    proxy_ok = _is_proxy_healthy(proxy_url)
     pot_ok = _is_tcp_reachable(pot_url)
     has_cookies = bool(cookies_file and os.path.isfile(cookies_file))
 
@@ -417,7 +446,7 @@ def cmd_youtube(args: argparse.Namespace) -> None:
         return None
 
     base_opts: dict = {
-        "format": "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]",
+        "format": "bestvideo[height<=720][vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=720]",
         "merge_output_format": "mp4",
         "outtmpl": outtmpl,
         "noplaylist": True,
@@ -430,9 +459,9 @@ def cmd_youtube(args: argparse.Namespace) -> None:
         "writeautomaticsub": False,
         "subtitleslangs": ["vi.*", "vi", "en.*", "en"],
         "subtitlesformat": "vtt/srt/best",
-        "socket_timeout": 20,
-        "retries": 2,
-        "fragment_retries": 2,
+        "socket_timeout": 12,
+        "retries": 1,
+        "fragment_retries": 1,
         "match_filter": _duration_guard,
         "allowed_extractors": ["youtube", "youtube:tab"],
     }
@@ -485,16 +514,6 @@ def cmd_youtube(args: argparse.Namespace) -> None:
                 },
             },
         ))
-        profiles.append((
-            "warp+pot",
-            {
-                "proxy": proxy_url,
-                "extractor_args": {
-                    "youtube": {"player_client": ["web_safari", "mweb", "web"]},
-                    "youtubepot-bgutilhttp": {"base_url": [pot_url]},
-                },
-            },
-        ))
     if pot_ok:
         profiles.append((
             "direct+safari+pot",
@@ -506,7 +525,7 @@ def cmd_youtube(args: argparse.Namespace) -> None:
                 },
             },
         ))
-    if proxy_ok:
+    if proxy_ok and not pot_ok:
         profiles.append((
             "warp+safari",
             {
@@ -517,14 +536,15 @@ def cmd_youtube(args: argparse.Namespace) -> None:
                 },
             },
         ))
-    profiles.append((
-        "direct+default",
-        {
-            "extractor_args": {
-                "youtube": {"player_client": ["web_safari", "mweb", "web"]},
+    if not pot_ok:
+        profiles.append((
+            "direct+default",
+            {
+                "extractor_args": {
+                    "youtube": {"player_client": ["web_safari", "mweb", "web"]},
+                },
             },
-        },
-    ))
+        ))
 
     info = None
     last_err: Exception | None = None
