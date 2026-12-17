@@ -6225,6 +6225,8 @@ input[type="file"].p-input::file-selector-button {
   display: flex;
   justify-content: center;
   width: 100%;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .kb-auth-form {
@@ -7104,7 +7106,12 @@ input[type="file"].p-input::file-selector-button {
 
 @media (max-width: 860px) {
   .kb-welcome-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kb-welcome-auth {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .kb-welcome-brand {

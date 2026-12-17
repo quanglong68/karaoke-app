@@ -129,14 +129,48 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
             playWithGestureFallback();
         };
 
-        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        let started = false;
+        const triggerStart = () => {
+            if (started || cancelled) return;
+            started = true;
             startPlayback();
+        };
+
+        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+            triggerStart();
         } else {
-            video.addEventListener("canplay", startPlayback, { once: true });
+            video.addEventListener("loadeddata", triggerStart, { once: true });
+            video.addEventListener("canplay", triggerStart, { once: true });
         }
 
+        // Mobile reload watchdog: some mobile browsers ignore preload="auto" until user tap,
+        // leaving canplay unfired and the video frozen while the room timer ticks.
+        const autoplayWatchdog = setTimeout(() => {
+            if (cancelled) return;
+            const rawTarget = computeRawExpectedTime();
+            if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
+                setSegmentExpired(true);
+                return;
+            }
+            if (video.paused || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+                setNeedsUserGesture(true);
+            }
+        }, 1600);
+
         const syncInterval = setInterval(() => {
-            if (cancelled || video.paused || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+            if (cancelled) return;
+            const rawTarget = computeRawExpectedTime();
+            if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
+                if (!video.paused) video.pause();
+                setNeedsUserGesture(false);
+                setSegmentExpired(true);
+                return;
+            }
+            if (video.paused) {
+                if (started) setNeedsUserGesture(true);
+                return;
+            }
+            if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
             const drift = video.currentTime - expectedTime();
             if (Math.abs(drift) > 4) {
                 // Large drift means a real stall, so one hard jump is unavoidable.
@@ -153,7 +187,9 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
 
         return () => {
             cancelled = true;
-            video.removeEventListener("canplay", startPlayback);
+            clearTimeout(autoplayWatchdog);
+            video.removeEventListener("loadeddata", triggerStart);
+            video.removeEventListener("canplay", triggerStart);
             video.playbackRate = 1;
             clearInterval(syncInterval);
         };
@@ -162,22 +198,33 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
     const handleResumePlayback = () => {
         const video = videoRef.current;
         if (!video) return;
-        const rawTarget = computeRawExpectedTime();
-        if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
-            video.pause();
-            setNeedsUserGesture(false);
-            setSegmentExpired(true);
-            return;
-        }
-        video.currentTime = clampToDuration(video, rawTarget);
-        video.play()
-            .then(() => {
+        const seekAndPlay = () => {
+            const rawTarget = computeRawExpectedTime();
+            if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
+                video.pause();
                 setNeedsUserGesture(false);
-                setSegmentExpired(false);
-            })
-            .catch(() => {
-                setNeedsUserGesture(true);
-            });
+                setSegmentExpired(true);
+                return;
+            }
+            try {
+                video.currentTime = clampToDuration(video, rawTarget);
+            } catch {
+                // Seek will be reconciled on next sync tick once metadata settles.
+            }
+            video.play()
+                .then(() => {
+                    setNeedsUserGesture(false);
+                    setSegmentExpired(false);
+                })
+                .catch(() => {
+                    setNeedsUserGesture(true);
+                });
+        };
+        if (video.readyState < HTMLMediaElement.HAVE_METADATA) {
+            video.load();
+            video.addEventListener("loadedmetadata", seekAndPlay, { once: true });
+        }
+        seekAndPlay();
     };
 
     if (!resolvedVideoUrl) {

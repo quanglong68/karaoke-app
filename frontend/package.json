@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "vitest run",
+    "audit:ui": "node scripts/audit-contrast-and-ui.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

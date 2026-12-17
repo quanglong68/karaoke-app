@@ -56,13 +56,15 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
                     }
                 },
             });
+            const containerWidth = googleBtnRef.current.parentElement?.clientWidth || window.innerWidth - 56;
+            const safeWidth = Math.max(200, Math.min(320, Math.floor(containerWidth)));
             window.google.accounts.id.renderButton(googleBtnRef.current, {
                 theme: "outline",
                 size: "large",
                 shape: "rectangular",
                 text: mode === "register" ? "signup_with" : "signin_with",
                 locale: "vi",
-                width: 320,
+                width: safeWidth,
             });
         };
 

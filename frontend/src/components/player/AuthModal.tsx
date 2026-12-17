@@ -80,12 +80,14 @@ export default function AuthModal() {
                     }
                 },
             });
+            const containerWidth = googleBtnRef.current.parentElement?.clientWidth || window.innerWidth - 64;
+            const safeWidth = Math.max(200, Math.min(320, Math.floor(containerWidth)));
             window.google.accounts.id.renderButton(googleBtnRef.current, {
                 theme: "outline",
                 size: "large",
                 text: mode === "register" ? "signup_with" : "signin_with",
                 shape: "rectangular",
-                width: 320,
+                width: safeWidth,
                 locale: "vi",
             });
         };
