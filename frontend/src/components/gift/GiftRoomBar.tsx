@@ -180,7 +180,7 @@ export default function GiftRoomBar({
                 </div>
             </div>
 
-            <div className="kb-gift-strip" role="list" aria-label="Danh sách quà tặng nhanh">
+            <div className="kb-gift-strip" role="group" aria-label="Danh sách quà tặng nhanh">
                 {gifts.map((gift) => {
                     const owned = wallet?.inventory[gift.id] ?? 0;
                     const isSending = sendingGiftId === gift.id;
@@ -194,7 +194,6 @@ export default function GiftRoomBar({
                         <button
                             key={gift.id}
                             type="button"
-                            role="listitem"
                             className={`kb-gift-btn${tierClass}`}
                             disabled={!wallet || isSending}
                             title={`${gift.name} — ${gift.description}`}

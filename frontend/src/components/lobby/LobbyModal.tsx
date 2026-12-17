@@ -17,6 +17,7 @@ interface LobbyModalProps {
     onPlayModeChange: (mode: PlayMode) => void;
     joinId: string;
     onJoinIdChange: (value: string) => void;
+    joinError?: string | null;
     onJoinRoom: (roomId: string) => void;
     rooms: RoomSummary[];
     submitting: boolean;
@@ -36,6 +37,7 @@ export default function LobbyModal({
     onPlayModeChange,
     joinId,
     onJoinIdChange,
+    joinError,
     onJoinRoom,
     rooms,
     submitting,
@@ -141,11 +143,25 @@ export default function LobbyModal({
                         id="lobby-join-id"
                         className="p-input"
                         value={joinId}
-                        maxLength={12}
+                        maxLength={16}
                         onChange={(e) => onJoinIdChange(e.target.value)}
-                        placeholder="Ví dụ: A1B2C3"
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                onJoinRoom(joinId);
+                            }
+                        }}
+                        placeholder="Ví dụ: a1b2c3d4"
+                        aria-invalid={Boolean(joinError)}
+                        aria-describedby={joinError ? "lobby-join-id-error" : undefined}
                         autoFocus
                     />
+                    {joinError && (
+                        <p id="lobby-join-id-error" className="kb-inline-error" role="alert">
+                            <PixelIcon name="warning" size={14} />
+                            {joinError}
+                        </p>
+                    )}
                 </div>
             </Modal>
         );

@@ -4,10 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.karaoke.backend.model.GameSettings;
 import com.karaoke.backend.model.GameState;
+import com.karaoke.backend.model.MessageType;
 import com.karaoke.backend.model.Room;
+import com.karaoke.backend.model.SocketMessage;
 import com.karaoke.backend.model.Song;
 import com.karaoke.backend.persistence.SongRepository;
 import com.karaoke.backend.service.GameConfigService;
+import com.karaoke.backend.service.PlayerAuthService;
 import com.karaoke.backend.service.RoomService;
 import com.karaoke.backend.service.SongCatalog;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +53,9 @@ class RoomControllerApiTest {
 
     @Autowired
     private RoomService roomService;
+
+    @Autowired
+    private PlayerAuthService playerAuthService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -94,6 +100,7 @@ class RoomControllerApiTest {
         assertFalse(listedRoom.hasNonNull("upcomingVideoUrl"), "Lobby listing must hide upcomingVideoUrl");
         assertFalse(listedRoom.hasNonNull("players"), "Lobby listing must hide players");
         assertFalse(listedRoom.hasNonNull("activeRound"), "Lobby listing must hide activeRound");
+        assertFalse(listedRoom.hasNonNull("recentMessages"), "Lobby listing must hide recentMessages");
 
         mockMvc.perform(post("/api/rooms/rejoin")
                         .header("X-Session-Token", token))
@@ -211,5 +218,112 @@ class RoomControllerApiTest {
                         .content(oversizedBody))
                 .andExpect(status().isPayloadTooLarge())
                 .andExpect(jsonPath("$.code").value("PAYLOAD_TOO_LARGE"));
+    }
+
+    @Test
+    void joinRoomNormalizesLeadingHashWhitespaceAndUppercase() throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/rooms/create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomName\":\"Phòng Norm\",\"userName\":\"Host\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsString());
+        String canonicalRoomId = created.get("room").get("roomId").asText();
+        String hostToken = created.get("sessionToken").asText();
+
+        String messyCode = "  #" + canonicalRoomId.toUpperCase(java.util.Locale.ROOT) + "  ";
+        MvcResult joinResult = mockMvc.perform(post("/api/rooms/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":\"" + messyCode + "\",\"userName\":\"GuestNorm\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.room.roomId").value(canonicalRoomId))
+                .andExpect(jsonPath("$.room.playerCount").value(2))
+                .andReturn();
+        String guestToken = objectMapper.readTree(joinResult.getResponse().getContentAsString())
+                .get("sessionToken").asText();
+
+        mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", guestToken));
+        mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", hostToken));
+    }
+
+    @Test
+    void syncIdentityUpgradesGuestSeatInPlaceWithoutLosingScoreOrHostState() throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/rooms/create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomName\":\"Phòng Sync\",\"userName\":\"GuestHost\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsString());
+        String roomId = created.get("room").get("roomId").asText();
+        String sessionToken = created.get("sessionToken").asText();
+        String originalUserId = created.get("user").get("userId").asText();
+
+        Room room = roomService.requireRoom(roomId);
+        room.getUserById(originalUserId).setScore(7);
+
+        String suffix = java.util.UUID.randomUUID().toString().substring(0, 6);
+        PlayerAuthService.AuthResponseDto reg = playerAuthService.register(
+                new PlayerAuthService.RegisterRequest("sync_" + suffix, "secret123", "Synced Singer", null),
+                "127.0.0.1", "JUnit");
+        playerAuthService.updateProfile(reg.player().id(),
+                new PlayerAuthService.UpdateProfileRequest("Synced Singer", null, "mic-star"));
+
+        mockMvc.perform(post("/api/rooms/sync-identity")
+                        .header("X-Session-Token", sessionToken)
+                        .header("Authorization", "Bearer " + reg.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.userId").value(originalUserId))
+                .andExpect(jsonPath("$.user.userName").value("Synced Singer"))
+                .andExpect(jsonPath("$.user.accountId").value(reg.player().id()))
+                .andExpect(jsonPath("$.user.avatarUrl").value("preset:mic-star"))
+                .andExpect(jsonPath("$.user.isGuest").value(false))
+                .andExpect(jsonPath("$.user.isHost").value(true))
+                .andExpect(jsonPath("$.user.isReady").value(true))
+                .andExpect(jsonPath("$.user.score").value(7));
+
+        mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", sessionToken));
+    }
+
+    @Test
+    void chatRingBufferReplaysSinceJoinWithoutLeakingPreJoinHistoryAndCapsAt30() throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/rooms/create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomName\":\"Phòng Chat\",\"userName\":\"Host\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsString());
+        String roomId = created.get("room").get("roomId").asText();
+        String hostToken = created.get("sessionToken").asText();
+        Room room = roomService.requireRoom(roomId);
+
+        long now = System.currentTimeMillis();
+        // Old message sent 10 seconds before guest joins
+        room.addChatMessage(new SocketMessage(MessageType.CHAT, "Old secret message", "u0", "Host",
+                roomId, "msg-old", now - 10_000L));
+
+        MvcResult joinResult = mockMvc.perform(post("/api/rooms/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":\"" + roomId + "\",\"userName\":\"LateGuest\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.room.recentMessages", hasSize(0)))
+                .andReturn();
+        String guestToken = objectMapper.readTree(joinResult.getResponse().getContentAsString())
+                .get("sessionToken").asText();
+
+        // Add 35 messages after guest joined -> ring buffer caps at 30
+        for (int i = 1; i <= 35; i++) {
+            room.addChatMessage(new SocketMessage(MessageType.CHAT, "Hello " + i, "u0", "Host",
+                    roomId, "msg-" + i, System.currentTimeMillis() + i));
+        }
+
+        mockMvc.perform(post("/api/rooms/rejoin")
+                        .header("X-Session-Token", guestToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.room.recentMessages", hasSize(30)))
+                .andExpect(jsonPath("$.room.recentMessages[0].messageId").value("msg-6"))
+                .andExpect(jsonPath("$.room.recentMessages[29].messageId").value("msg-35"));
+
+        mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", guestToken));
+        mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", hostToken));
     }
 }

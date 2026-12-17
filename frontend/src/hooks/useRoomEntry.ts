@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { JoinRoomResponse } from "../types/room";
 import { getApiErrorCode, getApiErrorMessage, roomService } from "../services/roomService";
 import { storage } from "../utils/storage";
+import { normalizeRoomCode } from "../utils/roomCode";
 
 const REDIRECT_DELAY_MS = 1400;
 
@@ -68,7 +69,7 @@ export function useRoomEntry({
                 try {
                     const data = await roomService.rejoin(token);
                     if (!active) return;
-                    if (data.room.roomId === roomId) {
+                    if (normalizeRoomCode(data.room.roomId) === normalizeRoomCode(roomId)) {
                         storage.clearPendingRoomId();
                         onSessionReady(data);
                         return;

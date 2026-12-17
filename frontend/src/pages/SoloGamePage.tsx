@@ -8,10 +8,12 @@ import PerformancePanel from "../components/game/PerformancePanel";
 import PixelIcon from "../components/ui/PixelIcon";
 import PixelAvatar from "../components/ui/PixelAvatar";
 import Mascot from "../components/ui/Mascot";
+import Modal from "../components/ui/Modal";
 import Toast from "../components/ui/Toast";
 import { useToast } from "../hooks/useToast";
 import { usePitchCapture } from "../hooks/usePitchCapture";
 import { soloService } from "../services/soloService";
+import { copyTextToClipboard } from "../utils/clipboard";
 import type { MusicInfo } from "../types/game";
 import type {
     SoloDailyChallenge,
@@ -66,9 +68,12 @@ export default function SoloGamePage() {
     const [menuOpen, setMenuOpen] = useState(false);
     const [mobileTab, setMobileTab] = useState<MobileGameTab>("stage");
     const [micNotice, setMicNotice] = useState("");
+    const [hasMicPermission, setHasMicPermission] = useState(false);
+    const [showExitConfirm, setShowExitConfirm] = useState(false);
+    const [isPreviewOnlyRun, setIsPreviewOnlyRun] = useState(false);
 
     const [songResults, setSongResults] = useState<
-        Array<{ songId: string; songName: string; evalRes: SoloEvaluateResponse }>
+        Array<{ songId: string; songName: string; evalRes: SoloEvaluateResponse; hadMicCapture: boolean }>
     >([]);
     const [finalRes, setFinalRes] = useState<SoloFinishResponse | null>(null);
     const [finishing, setFinishing] = useState(false);
@@ -81,23 +86,30 @@ export default function SoloGamePage() {
             streamRef.current.getTracks().forEach((track) => track.stop());
             streamRef.current = null;
         }
+        setHasMicPermission(false);
     }, []);
 
     const getStream = useCallback(() => streamRef.current, []);
 
     const ensureStream = useCallback(async (): Promise<MediaStream | null> => {
-        if (streamRef.current) return streamRef.current;
+        if (streamRef.current) {
+            setHasMicPermission(true);
+            return streamRef.current;
+        }
         if (!navigator.mediaDevices?.getUserMedia) {
-            setMicNotice("Trình duyệt không hỗ trợ micro — vẫn nghe & trải nghiệm sân khấu bình thường.");
+            setHasMicPermission(false);
+            setMicNotice("Trình duyệt không hỗ trợ micro — đang ở chế độ nghe thử (0đ, không ghi danh Bảng Vàng).");
             return null;
         }
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             streamRef.current = stream;
+            setHasMicPermission(true);
             setMicNotice("");
             return stream;
         } catch {
-            setMicNotice("Chưa bật quyền Micro — vẫn hát & trải nghiệm sân khấu bình thường (thu âm = 0đ).");
+            setHasMicPermission(false);
+            setMicNotice("Chưa bật quyền Micro — đang ở chế độ nghe thử (0đ, không ghi danh Bảng Vàng).");
             return null;
         }
     }, []);
@@ -140,11 +152,13 @@ export default function SoloGamePage() {
     const handleSubmitPerformance = useCallback(
         async (lyrics: string, pitchContour: number[]) => {
             if (!currentSong) return;
+            const capturedVoiced = pitchContour.some((hz) => hz > 0) || lyrics.trim().length > 0;
+            const hadMic = Boolean(streamRef.current) && capturedVoiced;
             try {
                 const evalRes = await soloService.evaluateSong(currentSong.id, lyrics, pitchContour);
                 setSongResults((prev) => [
                     ...prev.filter((item) => item.songId !== currentSong.id),
-                    { songId: currentSong.id, songName: currentSong.songName, evalRes },
+                    { songId: currentSong.id, songName: currentSong.songName, evalRes, hadMicCapture: hadMic },
                 ]);
                 setPhase("song_result");
             } catch {
@@ -157,7 +171,7 @@ export default function SoloGamePage() {
         [currentSong, showToast]
     );
 
-    const { lyricsStatus } = usePitchCapture({
+    const { lyricsStatus, volumeLevel, currentPitchHz, hasMicAudio } = usePitchCapture({
         enabled: loadStatus === "ready" && phase === "sing",
         sendLyricsOnFinish: loadStatus === "ready" && phase === "evaluating",
         getStream,
@@ -234,6 +248,14 @@ export default function SoloGamePage() {
 
     const handleFinishAndSubmit = async () => {
         if (finishing) return;
+        const anySongUsedMic = songResults.some((r) => r.hadMicCapture);
+        if (!anySongUsedMic && runningTotal <= 0) {
+            setIsPreviewOnlyRun(true);
+            setFinalRes(null);
+            setPhase("final_summary");
+            releaseMic();
+            return;
+        }
         setFinishing(true);
         try {
             const payload = songResults.map((r) => ({
@@ -242,6 +264,7 @@ export default function SoloGamePage() {
                 proofToken: r.evalRes.proofToken,
             }));
             const finished = await soloService.finishChallenge(userName, avatarSeed, payload);
+            setIsPreviewOnlyRun(false);
             setFinalRes(finished);
             setChallenge((prev) => (prev ? { ...prev, leaderboard: finished.leaderboard } : prev));
             setPhase("final_summary");
@@ -271,6 +294,7 @@ export default function SoloGamePage() {
         if (songs.length === 0) return;
         setSongResults([]);
         setFinalRes(null);
+        setIsPreviewOnlyRun(false);
         setSongIndex(0);
         setElapsedSingSeconds(0);
         setCopiedShare(false);
@@ -279,27 +303,49 @@ export default function SoloGamePage() {
         setPhase("listen");
     };
 
+    const handleRetryWithMic = async () => {
+        await ensureStream();
+        handleReplaySameSet();
+    };
+
     const handleShareScore = async () => {
         if (!finalRes) return;
         const text = `🎤 Tôi vừa hát Solo trên Karaoke Battle đạt ${finalRes.totalScore} điểm (Hạng #${finalRes.rank}/${finalRes.totalPlayersToday} hôm nay)! Vào hát vượt điểm tôi không? 👉 ${window.location.origin}`;
-        try {
-            await navigator.clipboard.writeText(text);
+        const ok = await copyTextToClipboard(text);
+        if (ok) {
             setCopiedShare(true);
             showToast("success", "Đã copy thành tích! Dán khoe hội bạn ngay nào.");
             window.setTimeout(() => setCopiedShare(false), 2500);
-        } catch {
+        } else {
             showToast("error", "Không copy tự động được — bạn chụp màn hình khoe điểm nhé!");
         }
     };
 
     const handleLeaveSolo = () => {
+        setShowExitConfirm(false);
         releaseMic();
         navigate("/");
     };
 
-    const activeSongResult = currentSong
-        ? songResults.find((item) => item.songId === currentSong.id)?.evalRes ?? null
+    const handleRequestLeaveSolo = () => {
+        const isInActiveRun =
+            loadStatus === "ready" &&
+            (phase === "listen" ||
+                phase === "countdown" ||
+                phase === "sing" ||
+                phase === "evaluating" ||
+                phase === "song_result");
+        if (isInActiveRun) {
+            setShowExitConfirm(true);
+            return;
+        }
+        handleLeaveSolo();
+    };
+
+    const activeSongEntry = currentSong
+        ? songResults.find((item) => item.songId === currentSong.id) ?? null
         : null;
+    const activeSongResult = activeSongEntry?.evalRes ?? null;
 
     const effectiveMinSeconds = challenge
         ? Math.max(0, challenge.minPerformanceSeconds - Math.max(0, challenge.performanceSeconds - elapsedSingSeconds))
@@ -366,7 +412,7 @@ export default function SoloGamePage() {
                     {userName}
                 </span>
 
-                <button type="button" className="pbtn pbtn--danger pbtn--sm" onClick={handleLeaveSolo}>
+                <button type="button" className="pbtn pbtn--danger pbtn--sm" onClick={handleRequestLeaveSolo}>
                     <PixelIcon name="door" size={14} />
                     Rời phòng
                 </button>
@@ -401,10 +447,10 @@ export default function SoloGamePage() {
                                         {entry.rank}
                                     </span>
                                     <PixelAvatar seed={entry.avatarSeed || entry.playerName} size={22} />
-                                    <span className="rank-name">
+                                    <span className="rank-name" title={entry.playerName}>
                                         {entry.playerName}
-                                        {entry.isMe ? " (Bạn)" : ""}
                                     </span>
+                                    {entry.isMe && <span className="kb-me-tag">Bạn</span>}
                                 </div>
                                 <span className="rank-score">{entry.totalScore}đ</span>
                             </div>
@@ -418,7 +464,7 @@ export default function SoloGamePage() {
     const centerStage = (
         <StageFrame>
             {loadStatus === "loading" && (
-                <div className="stage-placeholder">
+                <div className="stage-placeholder solo-loading-placeholder">
                     <div className="stage-placeholder-card">
                         <PixelIcon name="clock" size={28} />
                         <strong>Đang mở phòng Solo của bạn...</strong>
@@ -480,15 +526,26 @@ export default function SoloGamePage() {
                             singerName={userName}
                             onFinish={() => setPhase("evaluating")}
                             lyricsStatus={lyricsStatus}
+                            volumeLevel={volumeLevel}
+                            currentPitchHz={currentPitchHz}
+                            hasMicPermission={hasMicPermission}
                         />
                     )}
 
                     {phase === "evaluating" && (
                         <div className="stage-placeholder">
                             <div className="stage-placeholder-card">
-                                <PixelIcon name="sparkles" size={32} />
-                                <strong>AI đang chấm cao độ DTW &amp; thuộc lời...</strong>
-                                <p className="p-tiny p-muted">Đang đối chiếu với bản gốc bài {currentSong.songName}</p>
+                                <PixelIcon name={!hasMicPermission || !hasMicAudio ? "warning" : "sparkles"} size={32} />
+                                <strong>
+                                    {!hasMicPermission || !hasMicAudio
+                                        ? "Chưa có bản ghi micro để chấm (0đ)"
+                                        : "AI đang chấm cao độ DTW & thuộc lời..."}
+                                </strong>
+                                <p className="p-tiny p-muted">
+                                    {!hasMicPermission || !hasMicAudio
+                                        ? "Bật quyền micro cho trình duyệt để hệ thống thu giọng hát và chấm điểm."
+                                        : `Đang đối chiếu với bản gốc bài ${currentSong.songName}`}
+                                </p>
                             </div>
                         </div>
                     )}
@@ -499,6 +556,11 @@ export default function SoloGamePage() {
                                 Hoàn thành bài {songIndex + 1}/{songs.length}: {currentSong.songName}
                             </span>
                             <div className="kb-solo-score-big">{activeSongResult.finalScore} / 100 điểm</div>
+                            {!activeSongEntry?.hadMicCapture && activeSongResult.finalScore === 0 && (
+                                <p className="kb-inline-error" role="status" style={{ maxWidth: 420 }}>
+                                    Chưa có bản ghi micro để chấm (0đ).
+                                </p>
+                            )}
                             <div className="kb-solo-breakdown">
                                 <span className="p-chip p-chip--mustard">
                                     Cao độ DTW: {activeSongResult.toneScore}
@@ -524,14 +586,40 @@ export default function SoloGamePage() {
                                 <PixelIcon name="play" size={16} />
                                 {songIndex + 1 >= songs.length
                                     ? finishing
-                                        ? "Đang ghi danh Bảng Vàng..."
-                                        : "Xem Bảng Vinh Danh Chung Cuộc"
+                                        ? "Đang hoàn tất..."
+                                        : "Xem tổng kết lượt hát"
                                     : `Qua bài tiếp theo (${songIndex + 2}/${songs.length})`}
                             </button>
                         </div>
                     )}
 
-                    {phase === "final_summary" && finalRes && (
+                    {phase === "final_summary" && isPreviewOnlyRun && (
+                        <div className="kb-solo-stage-card">
+                            <span className="p-chip p-chip--rose">
+                                <PixelIcon name="warning" size={14} />
+                                Chế độ nghe thử (chưa có micro)
+                            </span>
+                            <div className="kb-solo-score-big">0 điểm</div>
+                            <p className="overlay-text">
+                                Chế độ nghe thử (chưa có micro) — không ghi danh Bảng Vàng.
+                            </p>
+                            <div className="kb-solo-actions">
+                                <button
+                                    type="button"
+                                    className="pbtn pbtn--primary"
+                                    onClick={() => void handleRetryWithMic()}
+                                >
+                                    <PixelIcon name="mic" size={15} />
+                                    Bật micro &amp; hát lại để ghi danh
+                                </button>
+                                <button type="button" className="pbtn pbtn--ghost" onClick={handleLeaveSolo}>
+                                    Đổi bài / Về sảnh
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {phase === "final_summary" && !isPreviewOnlyRun && finalRes && (
                         <div className="kb-solo-stage-card">
                             <span className="p-chip p-chip--mustard">
                                 <PixelIcon name="trophy" size={14} />
@@ -539,7 +627,9 @@ export default function SoloGamePage() {
                             </span>
                             <div className="kb-solo-score-big">{finalRes.totalScore} điểm</div>
                             <p className="overlay-text">
-                                Hoàn thành {finalRes.songsCompleted}/{songs.length} bài xuất sắc!
+                                {finalRes.totalScore > 0
+                                    ? `Hoàn thành ${finalRes.songsCompleted}/${songs.length} bài hát Solo!`
+                                    : `Hoàn thành ${finalRes.songsCompleted}/${songs.length} bài — thử hát to và rõ lời hơn ở lượt sau nhé!`}
                             </p>
                             <div className="kb-solo-actions">
                                 <button type="button" className="pbtn pbtn--primary" onClick={() => void handleShareScore()}>
@@ -576,9 +666,9 @@ export default function SoloGamePage() {
                 </>
             )}
             {loadStatus === "ready" && phase === "sing" && (
-                <span className="p-chip p-chip--sage">
-                    <PixelIcon name="mic" size={14} />
-                    Phòng Solo · Tự động mở mic
+                <span className={`p-chip ${hasMicPermission ? "p-chip--sage" : "p-chip--rose"}`}>
+                    <PixelIcon name={hasMicPermission ? "mic" : "warning"} size={14} />
+                    {hasMicPermission ? "Phòng Solo · Đang thu mic" : "Thiếu quyền Mic (nghe thử)"}
                 </span>
             )}
             {micNotice && (
@@ -632,6 +722,36 @@ export default function SoloGamePage() {
     return (
         <>
             {toast && <Toast message={toast.text} type={toast.type} onClose={clearToast} />}
+            {showExitConfirm && (
+                <Modal
+                    title="Rời phòng Solo?"
+                    icon="warning"
+                    onClose={() => setShowExitConfirm(false)}
+                    actions={(
+                        <>
+                            <button
+                                type="button"
+                                className="pbtn"
+                                onClick={() => setShowExitConfirm(false)}
+                            >
+                                Ở lại hát tiếp
+                            </button>
+                            <button
+                                type="button"
+                                className="pbtn pbtn--danger"
+                                onClick={handleLeaveSolo}
+                            >
+                                <PixelIcon name="door" size={15} />
+                                Rời phòng
+                            </button>
+                        </>
+                    )}
+                >
+                    <p className="p-muted">
+                        Tiến trình bài hát hiện tại sẽ bị hủy và chưa được lưu lên Bảng Vàng. Bạn có chắc chắn muốn rời phòng không?
+                    </p>
+                </Modal>
+            )}
             <GameRoot
                 header={headerNode}
                 main={

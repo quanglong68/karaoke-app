@@ -21,12 +21,18 @@ public class User {
     private String avatarUrl;
     @JsonProperty("isGuest")
     private boolean isGuest = true;
+    private long joinedAtEpochMs = System.currentTimeMillis();
 
     public User(String userId, String userName, int score, boolean isHost, boolean isReady) {
-        this(userId, userName, score, isHost, isReady, "NONE", null, null, true);
+        this(userId, userName, score, isHost, isReady, "NONE", null, null, true, System.currentTimeMillis());
     }
 
     public User(String userId, String userName, int score, boolean isHost, boolean isReady, String badge) {
-        this(userId, userName, score, isHost, isReady, badge, null, null, true);
+        this(userId, userName, score, isHost, isReady, badge, null, null, true, System.currentTimeMillis());
+    }
+
+    public User(String userId, String userName, int score, boolean isHost, boolean isReady, String badge,
+            String accountId, String avatarUrl, boolean isGuest) {
+        this(userId, userName, score, isHost, isReady, badge, accountId, avatarUrl, isGuest, System.currentTimeMillis());
     }
 }

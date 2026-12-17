@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Mascot from "./ui/Mascot";
+import PixelIcon from "./ui/PixelIcon";
 
 interface VideoPlayerProps {
     videoUrl: string;
@@ -23,8 +24,17 @@ const clampToDuration = (video: HTMLVideoElement, seconds: number) => {
 export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPlaying, serverStartTime, muted = false }: VideoPlayerProps) {
     const videoRef = useRef<HTMLVideoElement>(null);
     const preloadRef = useRef<HTMLVideoElement>(null);
+    const localAnchorRef = useRef<number>(Date.now());
+    const baseStartSecondsRef = useRef<number>(0);
+    const [needsUserGesture, setNeedsUserGesture] = useState(false);
+    const [segmentExpired, setSegmentExpired] = useState(false);
     const resolvedVideoUrl = videoUrl || "";
     const resolvedNextVideoUrl = nextVideoUrl || "";
+
+    const computeRawExpectedTime = useCallback(() => {
+        const elapsed = Math.max(0, (Date.now() - localAnchorRef.current) / 1000);
+        return Math.max(0, baseStartSecondsRef.current) + elapsed;
+    }, []);
 
     useEffect(() => {
         const preloadVideo = preloadRef.current;
@@ -67,36 +77,54 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
         const video = videoRef.current;
         if (!video) return;
 
+        setNeedsUserGesture(false);
+        setSegmentExpired(false);
+
         if (!isPlaying || !resolvedVideoUrl) {
             video.pause();
             return;
         }
 
-        // Take the time reference locally instead of comparing against the server clock:
-        // phones are frequently seconds off from the server, which made the drift check
-        // seek the video every 2 s and chopped up the audio.
-        const localStart = Date.now();
-        const expectedTime = () => clampToDuration(
-            video,
-            startSeconds + (Date.now() - localStart) / 1000,
-        );
+        // Align local anchor with server-provided startSeconds so rejoin elapsed time
+        // advances monotonically without suffering from client/server clock skew.
+        const safeStart = Number.isFinite(startSeconds) && startSeconds > 0 ? startSeconds : 0;
+        localAnchorRef.current = Date.now();
+        baseStartSecondsRef.current = safeStart;
+
+        const expectedTime = () => clampToDuration(video, computeRawExpectedTime());
 
         let cancelled = false;
-        // Mobile browsers refuse unmuted autoplay without a gesture, which leaves the
-        // song silent. Retry on the first touch/keypress instead of leaving it dead.
-        const retryOnGesture = () => {
-            video.play().catch(() => undefined);
-        };
         const playWithGestureFallback = () => {
             if (cancelled) return;
-            video.play().catch(error => {
-                console.error("Trình duyệt chặn autoplay:", error);
-                document.addEventListener("pointerdown", retryOnGesture, { once: true });
-                document.addEventListener("keydown", retryOnGesture, { once: true });
-            });
+            const rawTarget = computeRawExpectedTime();
+            if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
+                video.pause();
+                setNeedsUserGesture(false);
+                setSegmentExpired(true);
+                return;
+            }
+            video.play()
+                .then(() => {
+                    if (!cancelled) {
+                        setNeedsUserGesture(false);
+                        setSegmentExpired(false);
+                    }
+                })
+                .catch(error => {
+                    if (cancelled) return;
+                    console.warn("Trình duyệt chặn autoplay, cần người dùng chạm để phát:", error);
+                    setNeedsUserGesture(true);
+                });
         };
         const startPlayback = () => {
             if (cancelled) return;
+            const rawTarget = computeRawExpectedTime();
+            if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
+                video.pause();
+                setNeedsUserGesture(false);
+                setSegmentExpired(true);
+                return;
+            }
             video.currentTime = expectedTime();
             playWithGestureFallback();
         };
@@ -126,12 +154,31 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
         return () => {
             cancelled = true;
             video.removeEventListener("canplay", startPlayback);
-            document.removeEventListener("pointerdown", retryOnGesture);
-            document.removeEventListener("keydown", retryOnGesture);
             video.playbackRate = 1;
             clearInterval(syncInterval);
         };
-    }, [isPlaying, serverStartTime, startSeconds, resolvedVideoUrl]);
+    }, [isPlaying, serverStartTime, startSeconds, resolvedVideoUrl, computeRawExpectedTime]);
+
+    const handleResumePlayback = () => {
+        const video = videoRef.current;
+        if (!video) return;
+        const rawTarget = computeRawExpectedTime();
+        if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
+            video.pause();
+            setNeedsUserGesture(false);
+            setSegmentExpired(true);
+            return;
+        }
+        video.currentTime = clampToDuration(video, rawTarget);
+        video.play()
+            .then(() => {
+                setNeedsUserGesture(false);
+                setSegmentExpired(false);
+            })
+            .catch(() => {
+                setNeedsUserGesture(true);
+            });
+    };
 
     if (!resolvedVideoUrl) {
         return (
@@ -167,6 +214,27 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
                 playsInline
                 preload="auto"
             />
+            {isPlaying && segmentExpired && (
+                <div className="kb-video-gesture-overlay" role="status">
+                    <div className="kb-video-gesture-card">
+                        <PixelIcon name="clock" size={22} />
+                        <strong>Đã qua lượt nghe đoạn này</strong>
+                        <span className="p-tiny p-muted">Chuẩn bị sang bước tiếp theo nhé!</span>
+                    </div>
+                </div>
+            )}
+            {isPlaying && !segmentExpired && needsUserGesture && (
+                <div className="kb-video-gesture-overlay">
+                    <button
+                        type="button"
+                        className="pbtn pbtn--primary kb-video-gesture-btn"
+                        onClick={handleResumePlayback}
+                    >
+                        <PixelIcon name="play" size={18} />
+                        Chạm để nghe tiếp
+                    </button>
+                </div>
+            )}
         </div>
     );
 }

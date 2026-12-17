@@ -170,4 +170,38 @@ describe("EndGameModal & Custom VietQR Donate Flow", () => {
         });
         expect(onPassChanged).toHaveBeenCalledWith("VIP999", "PARTY_PASS");
     });
+
+    it("không phong QUÁN QUÂN khi hòa 0–0 mà hiện ĐỒNG HẠNG · CHƯA GHI ĐIỂM, và hiện ĐỒNG HẠNG 1 khi cùng > 0 điểm", () => {
+        const { rerender } = render(
+            <EndGameModal
+                open
+                userId="u1"
+                roomId="room1"
+                onReturnToReady={vi.fn()}
+                rankedPlayers={[
+                    { userId: "u1", userName: "Người A", score: 0, isHost: true, isReady: false, badge: "NONE", rank: 1 },
+                    { userId: "u2", userName: "Người B", score: 0, isHost: false, isReady: false, badge: "NONE", rank: 1 },
+                ]}
+            />
+        );
+
+        expect(screen.queryByText("QUÁN QUÂN")).not.toBeInTheDocument();
+        expect(screen.getAllByText("ĐỒNG HẠNG · CHƯA GHI ĐIỂM")).toHaveLength(2);
+
+        rerender(
+            <EndGameModal
+                open
+                userId="u1"
+                roomId="room1"
+                onReturnToReady={vi.fn()}
+                rankedPlayers={[
+                    { userId: "u1", userName: "Người A", score: 2, isHost: true, isReady: false, badge: "NONE", rank: 1 },
+                    { userId: "u2", userName: "Người B", score: 2, isHost: false, isReady: false, badge: "NONE", rank: 1 },
+                ]}
+            />
+        );
+
+        expect(screen.queryByText("QUÁN QUÂN")).not.toBeInTheDocument();
+        expect(screen.getAllByText("ĐỒNG HẠNG 1")).toHaveLength(2);
+    });
 });

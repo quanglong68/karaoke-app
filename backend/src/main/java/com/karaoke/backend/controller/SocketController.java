@@ -19,6 +19,9 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
 
+import java.util.Objects;
+import java.util.UUID;
+
 @Controller
 public class SocketController {
     private static final Logger log = LoggerFactory.getLogger(SocketController.class);
@@ -50,7 +53,8 @@ public class SocketController {
     public void handleChat(@DestinationVariable String roomId, @Payload SocketMessage message,
             @Header("simpSessionId") String sessionId) {
         PresenceRegistry.PresenceInfo presence = presenceRegistry.get(sessionId);
-        if (presence == null || !presence.getRoomId().equals(roomId)) {
+        String normalizedRoomId = RoomService.normalizeRoomId(roomId);
+        if (presence == null || !Objects.equals(RoomService.normalizeRoomId(presence.getRoomId()), normalizedRoomId)) {
             return;
         }
         if (!rateLimitService.allow("chat:" + presence.getUserId(), CHAT_LIMIT, WINDOW_MILLIS)) {
@@ -60,21 +64,30 @@ public class SocketController {
         if (content.isEmpty()) {
             return;
         }
-        Room room = roomService.getRoom(roomId);
+        Room room = roomService.getRoom(presence.getRoomId());
         User sender = room == null ? null : room.getUserById(presence.getUserId());
         if (sender == null) {
             return;
         }
-        SocketMessage chatMessage = new SocketMessage(MessageType.CHAT, content, sender.getUserId(),
-                sender.getUserName(), roomId);
-        messagingTemplate.convertAndSend("/topic/room/" + roomId, chatMessage);
+        String canonicalRoomId = room.getRoomId();
+        SocketMessage chatMessage = new SocketMessage(
+                MessageType.CHAT,
+                content,
+                sender.getUserId(),
+                sender.getUserName(),
+                canonicalRoomId,
+                UUID.randomUUID().toString(),
+                System.currentTimeMillis());
+        room.addChatMessage(chatMessage);
+        messagingTemplate.convertAndSend("/topic/room/" + canonicalRoomId, chatMessage);
     }
 
     @MessageMapping("/room/{roomId}")
     public void handleGame(@DestinationVariable String roomId, @Payload SocketMessage message,
             @Header("simpSessionId") String sessionId) {
         PresenceRegistry.PresenceInfo presence = presenceRegistry.get(sessionId);
-        if (presence == null || !presence.getRoomId().equals(roomId)
+        String normalizedRoomId = RoomService.normalizeRoomId(roomId);
+        if (presence == null || !Objects.equals(RoomService.normalizeRoomId(presence.getRoomId()), normalizedRoomId)
                 || message == null || message.getType() == null) {
             return;
         }
@@ -97,7 +110,7 @@ public class SocketController {
         if (!rateLimitService.allow(rateKey, limit, WINDOW_MILLIS)) {
             return;
         }
-        gameService.handleGameMessage(roomId, message, presence.getUserId());
+        gameService.handleGameMessage(presence.getRoomId(), message, presence.getUserId());
     }
 
     @MessageExceptionHandler(AppException.class)

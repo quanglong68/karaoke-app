@@ -160,7 +160,7 @@ describe("Hệ thống Quà Tặng, Điểm Danh 7 Ngày & Hiệu Ứng Sân Kh�
         );
 
         expect(screen.getByText("x2 FREE")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("listitem", { name: /Hoa Hồng/i }));
+        fireEvent.click(screen.getByRole("button", { name: /Hoa Hồng/i }));
 
         await waitFor(() => {
             expect(giftService.sendGift).toHaveBeenCalledWith(

@@ -283,7 +283,38 @@ public class SoloChallengeService {
         List<SongEntity> shuffled = new ArrayList<>(activeSource);
         Collections.shuffle(shuffled, new Random(date.toEpochDay() * 31_337L + 7L));
         int count = Math.min(DAILY_SONG_COUNT, shuffled.size());
-        return shuffled.subList(0, count);
+        List<SongEntity> picked = new ArrayList<>(count);
+        Set<String> usedBaseTitles = new HashSet<>();
+        for (SongEntity song : shuffled) {
+            if (picked.size() >= count) {
+                break;
+            }
+            String baseTitle = canonicalSongBaseTitle(song.getSongName());
+            if (baseTitle.isEmpty() || usedBaseTitles.add(baseTitle)) {
+                picked.add(song);
+            }
+        }
+        for (SongEntity song : shuffled) {
+            if (picked.size() >= count) {
+                break;
+            }
+            if (!picked.contains(song)) {
+                picked.add(song);
+            }
+        }
+        return picked;
+    }
+
+    static String canonicalSongBaseTitle(String rawTitle) {
+        if (rawTitle == null) {
+            return "";
+        }
+        String cleaned = rawTitle.trim().toLowerCase(Locale.ROOT)
+                .replaceAll("\\s*\\((?:đoạn|part)\\s*\\d+\\)\\s*$", "")
+                .replaceAll("\\s+\\d+$", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+        return cleaned;
     }
 
     private List<VirtualSinger> buildVirtualSingers(LocalDate date) {

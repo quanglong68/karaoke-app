@@ -93,8 +93,13 @@ function Leaderboard({
                                         ring={user.badge === "PREMIUM" ? "premium" : user.badge === "VIP_HOST" ? "vip" : "none"}
                                     />
                                     <span className="rank-name" title={user.userName}>
-                                        {user.userName}{isMeUser ? " (Bạn)" : ""}
+                                        {user.userName}
                                     </span>
+                                    {isMeUser && (
+                                        <span className="kb-me-tag" title="Bạn">
+                                            Bạn
+                                        </span>
+                                    )}
                                     {isGuestUser && (
                                         <span className="kb-guest-tag" title="Người chơi Khách (không thể kết bạn)">
                                             Khách

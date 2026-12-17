@@ -38,13 +38,42 @@ public class Room {
     private volatile String lastNotification;
     private volatile String lastNoWinnerMessage;
 
+    public static final int MAX_RECENT_CHAT_MESSAGES = 30;
+
     private Set<String> playedSongIds = ConcurrentHashMap.newKeySet();
     private Map<String, Integer> buzzerCount = new ConcurrentHashMap<>();
     private Map<String, Long> buzzerLastClickAt = new ConcurrentHashMap<>();
+    private final Deque<SocketMessage> recentChatMessages = new ArrayDeque<>(MAX_RECENT_CHAT_MESSAGES);
 
     public void addUser(User user) {
         users.add(user);
         touch();
+    }
+
+    public void addChatMessage(SocketMessage message) {
+        if (message == null) {
+            return;
+        }
+        synchronized (recentChatMessages) {
+            while (recentChatMessages.size() >= MAX_RECENT_CHAT_MESSAGES) {
+                recentChatMessages.removeFirst();
+            }
+            recentChatMessages.addLast(message);
+        }
+        touch();
+    }
+
+    public List<SocketMessage> getChatMessagesSince(long minEpochMs) {
+        synchronized (recentChatMessages) {
+            List<SocketMessage> result = new ArrayList<>();
+            for (SocketMessage msg : recentChatMessages) {
+                Long sentAt = msg.getSentAtEpochMs();
+                if (sentAt != null && sentAt >= minEpochMs) {
+                    result.add(msg);
+                }
+            }
+            return List.copyOf(result);
+        }
     }
 
     public void touch() {

@@ -23,6 +23,7 @@ public class RoomController {
     private static final int CREATE_LIMIT = 10;
     private static final int JOIN_LIMIT = 30;
     private static final int REJOIN_LIMIT = 30;
+    private static final int SYNC_IDENTITY_LIMIT = 30;
     private static final int LEAVE_LIMIT = 30;
     private static final int LIST_LIMIT = 120;
     private static final int ICE_LIMIT = 60;
@@ -122,7 +123,9 @@ public class RoomController {
                 ? null
                 : playerAuthService.authenticateHeader(authHeader).orElse(null);
         RoomJoinResponse response = roomService.joinRoom(body.roomId(), body.userName(), body.passCode(), account);
-        gameService.lobbyPhase(body.roomId());
+        String canonicalRoomId = response.getRoom().roomId();
+        gameService.notifyRoomUpdate(canonicalRoomId);
+        gameService.lobbyPhase(canonicalRoomId);
         return response;
     }
 
@@ -132,6 +135,28 @@ public class RoomController {
             HttpServletRequest request) {
         enforceRateLimit(request, "rejoin", REJOIN_LIMIT);
         return roomService.rejoin(sessionToken);
+    }
+
+    @PostMapping("/sync-identity")
+    public RoomJoinResponse syncIdentity(
+            @RequestHeader(value = "X-Session-Token", required = false) String sessionToken,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            HttpServletRequest request) {
+        enforceRateLimit(request, "sync-identity", SYNC_IDENTITY_LIMIT);
+        SessionService.SessionInfo info = roomService.requireSession(sessionToken);
+        PlayerAccountEntity account = playerAuthService == null
+                ? null
+                : playerAuthService.authenticateHeader(authHeader).orElse(null);
+        if (account == null) {
+            throw AppException.unauthorized("AUTH_REQUIRED");
+        }
+        RoomJoinResponse response = roomService.syncUserIdentity(info.roomId(), info.userId(), sessionToken, account);
+        String canonicalRoomId = response.getRoom().roomId();
+        gameService.notifyRoomUpdate(canonicalRoomId);
+        if (response.getRoom().gameState() == com.karaoke.backend.model.GameState.LOBBY) {
+            gameService.lobbyPhase(canonicalRoomId);
+        }
+        return response;
     }
 
     @PostMapping("/leave")

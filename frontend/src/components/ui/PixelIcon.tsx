@@ -37,7 +37,8 @@ export type PixelIconName =
     | "eye"
     | "eyeOff"
     | "gift"
-    | "coin";
+    | "coin"
+    | "copy";
 
 const ICONS: Record<PixelIconName, ReactNode> = {
     mic: (
@@ -217,6 +218,12 @@ const ICONS: Record<PixelIconName, ReactNode> = {
         <>
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" />
+        </>
+    ),
+    copy: (
+        <>
+            <rect x="9" y="9" width="11" height="11" />
+            <path d="M5 15H4V4h11v1" />
         </>
     ),
 };

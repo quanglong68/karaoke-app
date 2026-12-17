@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import PixelIcon from "./PixelIcon";
 import type { PixelIconName } from "./PixelIcon";
 
@@ -16,7 +17,7 @@ const ICONS: Record<"success" | "error" | "info", PixelIconName> = {
 };
 
 export default function Toast({ message, type = "info", onClose, actions }: ToastProps) {
-    return (
+    const toastNode = (
         <div
             className={`p-toast p-toast--${type}`}
             role={type === "error" ? "alert" : "status"}
@@ -36,4 +37,10 @@ export default function Toast({ message, type = "info", onClose, actions }: Toas
             </div>
         </div>
     );
+
+    if (typeof document !== "undefined" && document.body) {
+        return createPortal(toastNode, document.body);
+    }
+
+    return toastNode;
 }

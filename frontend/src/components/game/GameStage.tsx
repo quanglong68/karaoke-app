@@ -31,6 +31,13 @@ interface GameStageProps {
     muted?: boolean;
     lyricsStatus?: LyricsStatus;
     giftEvents?: ActiveGiftEvent[];
+    roomId?: string;
+    onNotify?: (type: "success" | "error" | "info", text: string) => void;
+    volumeLevel?: number;
+    currentPitchHz?: number;
+    hasMicPermission?: boolean;
+    hasCapturedAudio?: boolean;
+    waitingHostAfterEndGame?: boolean;
 }
 
 export default function GameStage({
@@ -57,6 +64,13 @@ export default function GameStage({
     muted = false,
     lyricsStatus = "idle",
     giftEvents = [],
+    roomId,
+    onNotify,
+    volumeLevel = 0,
+    currentPitchHz = 0,
+    hasMicPermission,
+    hasCapturedAudio,
+    waitingHostAfterEndGame = false,
 }: GameStageProps) {
     return (
         <StageFrame>
@@ -76,6 +90,11 @@ export default function GameStage({
                 musicInfo={musicInfo}
                 muted={muted}
                 lyricsStatus={lyricsStatus}
+                roomId={roomId}
+                onNotify={onNotify}
+                volumeLevel={volumeLevel}
+                currentPitchHz={currentPitchHz}
+                hasMicPermission={hasMicPermission}
             />
             <GiftStageOverlay events={giftEvents} />
             <GameOverlays
@@ -88,6 +107,10 @@ export default function GameStage({
                 notification={notification}
                 noWinnerMessage={noWinnerMessage}
                 rankedPlayers={rankedPlayers}
+                isSinger={isSinger}
+                hasMicPermission={hasMicPermission}
+                hasCapturedAudio={hasCapturedAudio}
+                waitingHostAfterEndGame={waitingHostAfterEndGame}
             />
         </StageFrame>
     );

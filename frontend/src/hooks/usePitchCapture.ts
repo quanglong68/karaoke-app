@@ -155,6 +155,9 @@ export function usePitchCapture({
     const speechRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const speechShouldRunRef = useRef(false);
     const [lyricsStatus, setLyricsStatus] = useState<LyricsStatus>("idle");
+    const [volumeLevel, setVolumeLevel] = useState(0);
+    const [currentPitchHz, setCurrentPitchHz] = useState(0);
+    const [hasMicAudio, setHasMicAudio] = useState(false);
 
     const getStreamRef = useRef(getStream);
     const ensureStreamRef = useRef(ensureStream);
@@ -190,6 +193,8 @@ export function usePitchCapture({
             analyserRef.current = null;
         }
         setLyricsStatus("idle");
+        setVolumeLevel(0);
+        setCurrentPitchHz(0);
     }, []);
 
     useEffect(() => {
@@ -203,6 +208,9 @@ export function usePitchCapture({
         pitchContourRef.current = [];
         pitchHistoryRef.current = [];
         pitchRejectStreakRef.current = 0;
+        setHasMicAudio(false);
+        setVolumeLevel(0);
+        setCurrentPitchHz(0);
 
         const resumePitchContext = () => {
             void audioContextRef.current?.resume().catch(() => undefined);
@@ -239,9 +247,20 @@ export function usePitchCapture({
                     void audioContextRef.current.resume().catch(() => undefined);
                 }
                 analyserRef.current.getFloatTimeDomainData(sampleBuffer);
+                let sumSquares = 0;
+                for (let i = 0; i < sampleBuffer.length; i++) {
+                    sumSquares += sampleBuffer[i] * sampleBuffer[i];
+                }
+                const rms = Math.sqrt(sumSquares / sampleBuffer.length);
+                const normalizedVolume = Math.min(1, Math.max(0, rms * 4.5));
                 const hz = autoCorrelate(sampleBuffer, audioContextRef.current.sampleRate);
                 const validHz = filterVoicePitchSample(hz, pitchHistoryRef.current, pitchRejectStreakRef);
                 pitchContourRef.current.push(validHz);
+                setVolumeLevel(normalizedVolume);
+                setCurrentPitchHz(validHz);
+                if (validHz > 0 || normalizedVolume > 0.04) {
+                    setHasMicAudio(true);
+                }
             }, SAMPLE_INTERVAL_MS);
         };
 
@@ -355,5 +374,5 @@ export function usePitchCapture({
         onSubmitRef.current(fullTranscriptRef.current.trim() || " ", [...pitchContourRef.current]);
     }, [sendLyricsOnFinish]);
 
-    return { lyricsStatus, stopCapture };
+    return { lyricsStatus, stopCapture, volumeLevel, currentPitchHz, hasMicAudio };
 }

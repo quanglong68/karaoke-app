@@ -13,6 +13,10 @@ interface GameOverlaysProps {
     notification: string | null;
     noWinnerMessage: string | null;
     rankedPlayers: RankedUser[];
+    isSinger?: boolean;
+    hasMicPermission?: boolean;
+    hasCapturedAudio?: boolean;
+    waitingHostAfterEndGame?: boolean;
 }
 
 export default function GameOverlays({
@@ -24,8 +28,13 @@ export default function GameOverlays({
     countdownNum,
     notification,
     noWinnerMessage,
+    isSinger = false,
+    hasMicPermission = true,
+    hasCapturedAudio = true,
+    waitingHostAfterEndGame = false,
 }: GameOverlaysProps) {
     const isSuccess = Boolean(notification?.includes("Chúc mừng"));
+    const singerMissingMic = isSinger && (!hasMicPermission || !hasCapturedAudio);
 
     return (
         <>
@@ -78,10 +87,29 @@ export default function GameOverlays({
             {gameState === "PERFORMANCE_EVALUATION" && (
                 <div className="stage-overlay">
                     <div className="overlay-card">
-                        <PixelIcon name="sparkles" size={32} />
-                        <span className="overlay-kicker">Đang chấm điểm</span>
-                        <h2 className="overlay-title">Đã biểu diễn xong!</h2>
-                        <p className="overlay-text">AI đang phân tích và chấm điểm giọng hát...</p>
+                        <PixelIcon name={singerMissingMic ? "warning" : "sparkles"} size={32} />
+                        <span className="overlay-kicker">
+                            {singerMissingMic ? "Không có bản ghi micro" : "Đang chấm điểm"}
+                        </span>
+                        <h2 className="overlay-title">
+                            {singerMissingMic ? "Chưa có bản ghi micro để chấm (0đ)" : "Đã biểu diễn xong!"}
+                        </h2>
+                        <p className="overlay-text">
+                            {singerMissingMic
+                                ? "Hãy cấp quyền micro cho trình duyệt ở lượt tiếp theo để hệ thống chấm điểm giọng hát."
+                                : "AI đang phân tích và chấm điểm giọng hát..."}
+                        </p>
+                    </div>
+                </div>
+            )}
+
+            {waitingHostAfterEndGame && gameState === "END_GAME" && (
+                <div className="stage-overlay">
+                    <div className="overlay-card">
+                        <PixelIcon name="clock" size={32} />
+                        <span className="overlay-kicker">Trận đấu đã kết thúc</span>
+                        <h2 className="overlay-title">Đang chờ chủ phòng quay về sảnh...</h2>
+                        <p className="overlay-text">Khi chủ phòng bấm Về phòng chờ, tất cả sẽ tự động trở về sảnh khởi động.</p>
                     </div>
                 </div>
             )}

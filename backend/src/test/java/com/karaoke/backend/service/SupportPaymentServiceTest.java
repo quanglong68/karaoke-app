@@ -66,6 +66,9 @@ class SupportPaymentServiceTest {
         assertEquals(32, order.grantedHours());
         assertTrue(order.orderCode().startsWith("KRKPASS"));
         assertTrue(order.qrUrl().contains("img.vietqr.io"));
+        assertTrue(order.serverNowEpochMs() > 0L);
+        assertTrue(order.remainingSeconds() > 0 && order.remainingSeconds() <= 1200,
+                "VietQR remainingSeconds must be bounded <= 20:00 (1200s)");
 
         // Reject invalid key
         assertThrows(AppException.class, () -> supportPaymentService.processSepayWebhook(

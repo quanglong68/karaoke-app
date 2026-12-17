@@ -117,12 +117,20 @@ public class GameService {
             case RTC_SIGNAL:
                 rtcSignalRouter.route(roomId, userId, message.getContent());
                 break;
-            case JOIN:
-                broadcastMessage(roomId, MessageType.JOIN, room.getUsers());
-                if (room.getGameState() == GameState.LOBBY) {
-                    lobbyPhase(roomId);
+            case JOIN: {
+                String canonicalRoomId = room.getRoomId();
+                List<User> playersSnapshot;
+                GameState stateSnapshot;
+                synchronized (room) {
+                    playersSnapshot = List.copyOf(room.getUsers());
+                    stateSnapshot = room.getGameState();
+                }
+                broadcastMessage(canonicalRoomId, MessageType.JOIN, playersSnapshot);
+                if (stateSnapshot == GameState.LOBBY) {
+                    lobbyPhase(canonicalRoomId);
                 }
                 break;
+            }
             case KICK_PLAYER:
                 handleUserKick(roomId, userId, message.getContent());
                 break;
@@ -469,7 +477,11 @@ public class GameService {
     public void notifyRoomUpdate(String roomId) {
         Room room = roomService.getRoom(roomId);
         if (room != null) {
-            broadcastMessage(roomId, MessageType.JOIN, room.getUsers());
+            List<User> playersSnapshot;
+            synchronized (room) {
+                playersSnapshot = List.copyOf(room.getUsers());
+            }
+            broadcastMessage(room.getRoomId(), MessageType.JOIN, playersSnapshot);
         }
     }
 

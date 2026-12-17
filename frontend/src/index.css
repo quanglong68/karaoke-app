@@ -361,7 +361,8 @@ button {
 }
 
 .p-input::placeholder {
-  color: var(--ink-3);
+  color: var(--ink-2);
+  opacity: 1;
 }
 
 .p-input:focus-visible {
@@ -533,7 +534,7 @@ textarea.p-input {
   position: fixed;
   top: 18px;
   right: 18px;
-  z-index: 2000;
+  z-index: 3000;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1019,12 +1020,12 @@ textarea.p-input {
   top: 0;
   z-index: 60;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px clamp(12px, 2.2vw, 24px);
-  background: rgba(255, 248, 234, 0.95);
+  gap: 8px;
+  padding: 8px clamp(10px, 1.8vw, 22px);
+  background: rgba(255, 248, 234, 0.96);
   border-bottom: var(--border-w) solid var(--ink);
   box-shadow: 0 4px 0 rgba(67, 49, 61, 0.12);
   backdrop-filter: blur(6px);
@@ -1033,11 +1034,12 @@ textarea.p-input {
 .game-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  flex-shrink: 0;
   font-family: var(--font-pixel);
-  font-size: clamp(1rem, 2vw, 1.35rem);
+  font-size: clamp(0.92rem, 1.5vw, 1.2rem);
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -1052,9 +1054,39 @@ textarea.p-input {
 
 .game-header-meta {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 5px;
+  min-width: 0;
+}
+
+.kb-room-chip-btn {
+  cursor: pointer;
+  max-width: 210px;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.kb-room-chip-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 2px 2px 0 rgba(67, 49, 61, 0.25);
+}
+
+.kb-room-chip-name,
+.kb-user-chip-name {
+  display: inline-block;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.kb-ws-chip {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  letter-spacing: 0;
 }
 
 .game-score {
@@ -1098,13 +1130,14 @@ textarea.p-input {
   z-index: 1;
   flex: 1;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 330px;
-  gap: 16px;
+  grid-template-columns: 262px minmax(0, 1fr) 316px;
+  gap: 14px;
   align-items: stretch;
-  padding: 16px;
+  padding: 12px 14px;
   max-width: 1660px;
   width: 100%;
   margin: 0 auto;
+  min-height: 0;
 }
 
 .game-main-wrap {
@@ -1134,9 +1167,10 @@ textarea.p-input {
 .leaderboard {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 82px);
   position: sticky;
-  top: 84px;
+  top: 68px;
+  min-height: 0;
 }
 
 .leaderboard-list {
@@ -1203,11 +1237,27 @@ textarea.p-input {
 }
 
 .rank-name {
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  word-break: break-word;
+  white-space: normal;
+}
+
+.kb-me-tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
 }
 
 .rank-row.is-me .rank-name {
@@ -1252,9 +1302,20 @@ textarea.p-input {
 .chat-panel {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 82px);
   position: sticky;
-  top: 84px;
+  top: 68px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat-log-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .chat-log {
@@ -1264,8 +1325,30 @@ textarea.p-input {
   gap: 10px;
   padding: 12px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--paper);
-  min-height: 180px;
+  min-height: 0;
+}
+
+.kb-chat-new-pill {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 5px 12px;
+  background: var(--ink);
+  color: var(--cream);
+  border: 2px solid var(--mustard);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(32, 20, 28, 0.35);
+}
+
+.kb-chat-new-pill:hover {
+  background: #5b4353;
 }
 
 .chat-empty {
@@ -1467,18 +1550,19 @@ textarea.p-input {
 
 .kick-btn {
   position: absolute;
-  top: -9px;
-  right: -9px;
+  top: -10px;
+  right: -10px;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   background: var(--danger);
   border: 2px solid var(--ink);
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--cream);
   box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
 }
 
 .kick-btn:focus-visible {
@@ -1526,12 +1610,13 @@ textarea.p-input {
 
 .perf-timer {
   padding: 3px 10px;
-  background: var(--rose);
+  background: #8f3548;
   border: 2px solid var(--ink);
   border-radius: 4px;
-  color: var(--cream);
+  color: #fff8ea;
   font-family: var(--font-pixel);
   font-size: 0.95rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -4521,7 +4606,7 @@ input[type="file"].p-input::file-selector-button {
 }
 
 .kb-endgame-body {
-  padding: clamp(14px, 2.2vw, 22px);
+  padding: clamp(14px, 2.2vw, 22px) clamp(14px, 2.2vw, 22px) 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -4689,8 +4774,8 @@ input[type="file"].p-input::file-selector-button {
 
 .kb-podium-you {
   font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--rose-2);
+  font-weight: 800;
+  color: #7e2d40;
 }
 
 .kb-podium-tier-label {
@@ -5157,14 +5242,18 @@ input[type="file"].p-input::file-selector-button {
 }
 
 .kb-notif-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-left: 4px;
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 0;
   border-radius: 50%;
-  background: #ff3b5c;
-  border: 1.5px solid #ffffff;
-  box-shadow: 0 0 0 2px rgba(255, 59, 92, 0.35);
+  background: #e11d48;
+  border: 2px solid var(--panel);
+  box-shadow: 0 0 0 1px rgba(225, 29, 72, 0.35);
+  pointer-events: none;
   animation: pulseDot 1.6s ease-in-out infinite;
 }
 
@@ -5272,6 +5361,7 @@ input[type="file"].p-input::file-selector-button {
 }
 
 .kb-gift-tab {
+  position: relative;
   min-height: 44px;
   padding: 8px 12px;
   display: inline-flex;
@@ -5294,8 +5384,8 @@ input[type="file"].p-input::file-selector-button {
 }
 
 .kb-gift-tab.is-active {
-  background: var(--rose-2);
-  color: var(--cream);
+  background: #8f3f52;
+  color: #fff4de;
   box-shadow: 0 3px 0 var(--ink);
 }
 
@@ -5588,14 +5678,21 @@ input[type="file"].p-input::file-selector-button {
 .kb-gift-strip {
   display: flex;
   gap: 7px;
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
-  padding-bottom: 3px;
-  scrollbar-width: thin;
+  padding: 2px 1px 4px;
+  scrollbar-width: none;
+}
+
+.kb-gift-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .kb-gift-btn {
   flex: 0 0 auto;
-  min-width: 82px;
+  min-width: 90px;
+  max-width: 110px;
   padding: 6px 8px;
   display: flex;
   flex-direction: column;
@@ -5637,10 +5734,14 @@ input[type="file"].p-input::file-selector-button {
 .kb-gift-btn__name {
   font-size: 0.7rem;
   font-weight: 800;
-  max-width: 80px;
+  line-height: 1.18;
+  text-align: center;
+  max-width: 96px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .kb-gift-btn__badge {
@@ -5867,10 +5968,11 @@ input[type="file"].p-input::file-selector-button {
   }
 
   .kb-gift-banner-stack {
-    top: 8px;
+    top: auto;
+    bottom: 10px;
     left: 8px;
     gap: 4px;
-    max-width: calc(100% - 86px);
+    max-width: calc(100% - 16px);
   }
 
   .kb-gift-banner {
@@ -6129,17 +6231,23 @@ input[type="file"].p-input::file-selector-button {
 
 .kb-password-input-wrap .p-input {
   width: 100%;
-  padding-right: 42px;
+  padding-right: 48px;
 }
 
 .kb-password-eye {
   position: absolute;
-  right: 8px;
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
   background: transparent;
   border: none;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 1.05rem;
-  padding: 4px 6px;
+  padding: 0;
   line-height: 1;
 }
 
@@ -7033,18 +7141,39 @@ input[type="file"].p-input::file-selector-button {
   }
 
   .kb-welcome-brand {
-    padding: 16px 14px;
-    gap: 8px;
+    padding: 10px 12px;
+    gap: 4px;
   }
 
   .kb-welcome-mascot svg {
-    width: 78px;
-    height: 78px;
+    width: 54px;
+    height: 54px;
+  }
+
+  .kb-welcome-title {
+    font-size: 1.32rem;
+  }
+
+  .kb-welcome-tagline {
+    font-size: 0.82rem;
+  }
+
+  .kb-welcome-chips {
+    display: none;
   }
 
   .kb-welcome-auth {
-    padding: 14px 12px;
-    gap: 10px;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .kb-welcome-auth .kb-auth-form {
+    gap: 8px;
+  }
+
+  .kb-welcome-auth .p-divider {
+    font-size: 0.72rem;
+    gap: 8px;
   }
 
   /* Compact Left Wallet Bento on Phone */
@@ -7356,6 +7485,330 @@ input[type="file"].p-input::file-selector-button {
 
   .kb-gift-tile__name {
     font-size: 0.7rem;
+  }
+}
+
+/* ---------- QA Polish: Single-Row Header, Live Pitch, Autoplay Overlay, Selected Tray & Touch Targets ---------- */
+
+.kb-gift-bar {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.lobby-panel-head-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.kb-qr-body {
+  padding-bottom: 12px;
+}
+
+.solo-loading-placeholder {
+  padding-bottom: 32px;
+}
+
+/* Live Mic Level & Pitch Visualizer (KB-P2-03) */
+.kb-pitch-meter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: rgba(255, 250, 240, 0.85);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.kb-pitch-meter.is-muted {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: #6b1d1b;
+}
+
+.kb-pitch-meter__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.kb-pitch-meter__track {
+  height: 10px;
+  background: var(--paper-2);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.kb-pitch-meter__fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--sage) 0%, var(--mustard) 65%, #8f3548 100%);
+  transition: width 140ms ease-out;
+}
+
+.kb-pitch-meter__hz {
+  min-width: 74px;
+  text-align: right;
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+/* Video Autoplay Gesture Recovery Overlay (KB-09 / KB-P2-05) */
+.video-surface {
+  position: relative;
+}
+
+.kb-video-gesture-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(24, 16, 22, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.kb-video-gesture-btn {
+  padding: 12px 22px;
+  font-size: 1rem;
+  box-shadow: 0 6px 0 var(--ink), 0 12px 28px rgba(0, 0, 0, 0.4);
+}
+
+.kb-video-gesture-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 20px;
+  background: var(--panel);
+  border: var(--border-w) solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--pixel-shadow);
+  text-align: center;
+  color: var(--ink);
+}
+
+/* Solo Custom Selected Song Chip Tray (KB-12 / KB-P2-04) */
+.kb-solo-selected-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--cream);
+  border: 2px dashed var(--ink-2);
+  border-radius: 6px;
+}
+
+.kb-solo-selected-tray__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kb-solo-selected-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kb-solo-selected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 6px 3px 9px;
+  background: var(--sage-soft);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.kb-solo-selected-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 185px;
+}
+
+.kb-solo-selected-chip__remove {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.kb-solo-selected-chip__remove:hover {
+  background: var(--danger);
+  color: var(--cream);
+}
+
+/* Single-Row Header at 1280x720 & 1366x768 (KB-P1-03) */
+@media (max-width: 1440px) and (min-width: 861px) {
+  .game-header {
+    padding: 7px 12px;
+    gap: 6px;
+  }
+
+  .game-brand {
+    font-size: 0.92rem;
+    gap: 5px;
+  }
+
+  .game-header-meta {
+    gap: 4px;
+  }
+
+  .game-header-meta .pbtn--sm {
+    padding: 5px 8px;
+    font-size: 0.75rem;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .game-header-meta .p-chip {
+    padding: 4px 7px;
+    font-size: 0.75rem;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .game-volume {
+    padding: 3px 6px;
+    gap: 4px;
+  }
+
+  .game-volume-label {
+    display: none;
+  }
+
+  .game-volume input[type="range"] {
+    width: 56px;
+  }
+
+  .game-volume-value {
+    min-width: 30px;
+    font-size: 0.72rem;
+  }
+
+  .kb-room-chip-name {
+    max-width: 96px;
+  }
+
+  .kb-user-chip-name {
+    max-width: 82px;
+  }
+
+  .game-layout {
+    grid-template-columns: 248px minmax(0, 1fr) 296px;
+    gap: 12px;
+    padding: 10px 12px;
+  }
+}
+
+@media (max-width: 1180px) and (min-width: 861px) {
+  .game-header {
+    flex-wrap: wrap;
+  }
+
+  .game-header-meta {
+    flex-wrap: wrap;
+  }
+}
+
+/* Tablet & Mobile Touch Targets + Solo 320px Header Fix (KB-05, KB-P1-05) */
+@media (max-width: 860px) {
+  .pbtn--sm {
+    min-height: 38px;
+    padding: 7px 11px;
+  }
+
+  .kick-btn {
+    width: 36px;
+    height: 36px;
+    top: -10px;
+    right: -10px;
+  }
+
+  .game-brand {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
+  .game-brand-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: clamp(0.76rem, 4.1vw, 0.95rem);
+  }
+
+  .game-header-compact {
+    flex-shrink: 0;
+  }
+
+  .kb-lobby-wallet-card__actions--centered {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px;
+  }
+
+  .kb-lobby-wallet-card__actions--centered .pbtn {
+    white-space: nowrap;
+    min-height: 40px;
+    padding: 8px 8px;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .kb-endgame-bar {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .kb-endgame-bar .p-window-dots {
+    display: none;
+  }
+
+  .kb-endgame-bar .p-window-title {
+    font-size: 0.72rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .kb-endgame-return-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 0.74rem;
+    padding: 5px 8px;
+    min-height: 34px;
   }
 }
 

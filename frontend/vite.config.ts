@@ -1,6 +1,21 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import basicSsl from '@vitejs/plugin-basic-ssl'
+
+function patchSockjsUnloadPlugin(): Plugin {
+  return {
+    name: 'patch-sockjs-unload-to-pagehide',
+    transform(code, id) {
+      if (id.includes('sockjs-client') && code.includes("attachEvent('unload'")) {
+        return {
+          code: code.replace("attachEvent('unload'", "attachEvent('pagehide'"),
+          map: null,
+        }
+      }
+      return null
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -10,7 +25,7 @@ export default defineConfig({
   define: {
     global: 'globalThis',
   },
-  plugins: [basicSsl(), react()],
+  plugins: [patchSockjsUnloadPlugin(), basicSsl(), react()],
   server: {
     watch: {
       ignored: ['**/*.test.ts', '**/*.test.tsx'],

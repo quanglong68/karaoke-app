@@ -11,7 +11,10 @@ public record RoomView(
         String upcomingVideoUrl,
         boolean vipRoom,
         List<User> players,
-        ActiveRoundState activeRound) {
+        ActiveRoundState activeRound,
+        List<SocketMessage> recentMessages) {
+
+    private static final long CHAT_REPLAY_GRACE_MS = 2_000L;
 
     public RoomView(
             String roomId,
@@ -20,7 +23,7 @@ public record RoomView(
             int playerCount,
             int maxPlayers,
             String upcomingVideoUrl) {
-        this(roomId, roomName, gameState, playerCount, maxPlayers, upcomingVideoUrl, false, null, null);
+        this(roomId, roomName, gameState, playerCount, maxPlayers, upcomingVideoUrl, false, null, null, null);
     }
 
     public RoomView(
@@ -31,14 +34,35 @@ public record RoomView(
             int maxPlayers,
             String upcomingVideoUrl,
             boolean vipRoom) {
-        this(roomId, roomName, gameState, playerCount, maxPlayers, upcomingVideoUrl, vipRoom, null, null);
+        this(roomId, roomName, gameState, playerCount, maxPlayers, upcomingVideoUrl, vipRoom, null, null, null);
+    }
+
+    public RoomView(
+            String roomId,
+            String roomName,
+            GameState gameState,
+            int playerCount,
+            int maxPlayers,
+            String upcomingVideoUrl,
+            boolean vipRoom,
+            List<User> players,
+            ActiveRoundState activeRound) {
+        this(roomId, roomName, gameState, playerCount, maxPlayers, upcomingVideoUrl, vipRoom, players, activeRound,
+                List.of());
     }
 
     public static RoomView from(Room room) {
+        return from(room, null);
+    }
+
+    public static RoomView from(Room room, User viewer) {
         synchronized (room) {
             Song upcoming = room.getUpcomingSong();
             List<User> playersSnapshot = List.copyOf(room.getUsers());
             ActiveRoundState roundState = buildActiveRoundState(room);
+            List<SocketMessage> recent = viewer != null
+                    ? room.getChatMessagesSince(Math.max(0L, viewer.getJoinedAtEpochMs() - CHAT_REPLAY_GRACE_MS))
+                    : List.of();
             return new RoomView(
                     room.getRoomId(),
                     room.getRoomName(),
@@ -48,7 +72,8 @@ public record RoomView(
                     upcoming != null ? upcoming.getVideoUrl() : null,
                     room.isVipRoom(),
                     playersSnapshot,
-                    roundState);
+                    roundState,
+                    recent);
         }
     }
 
@@ -66,6 +91,7 @@ public record RoomView(
                 room.settingsOrDefault().maxPlayers(),
                 null,
                 room.isVipRoom(),
+                null,
                 null,
                 null);
     }

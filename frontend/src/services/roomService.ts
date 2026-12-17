@@ -3,6 +3,7 @@ import type { JoinRoomResponse, RoomSummary } from "../types/room";
 import { API_BASE_URL } from "../constants/api";
 import { attachSleepDetection } from "./serverSleepEvents";
 import { playerAuthHeaders } from "./playerAuthService";
+import { normalizeRoomCode } from "../utils/roomCode";
 export { getApiErrorCode, getApiErrorMessage } from "./apiError";
 
 const API = attachSleepDetection(
@@ -42,10 +43,11 @@ export const roomService = {
         userName: string,
         passCode?: string | null
     ): Promise<JoinRoomResponse> => {
+        const normalizedRoomId = normalizeRoomCode(roomId);
         const response = await API.post(
             "/api/rooms/join",
             {
-                roomId,
+                roomId: normalizedRoomId,
                 userName,
                 passCode: passCode || undefined,
             },
@@ -56,6 +58,15 @@ export const roomService = {
     rejoin: async (sessionToken: string): Promise<JoinRoomResponse> => {
         const response = await API.post("/api/rooms/rejoin", null, {
             headers: { "X-Session-Token": sessionToken },
+        });
+        return response.data;
+    },
+    syncIdentity: async (sessionToken: string): Promise<JoinRoomResponse> => {
+        const response = await API.post("/api/rooms/sync-identity", null, {
+            headers: {
+                "X-Session-Token": sessionToken,
+                ...playerAuthHeaders(),
+            },
         });
         return response.data;
     },

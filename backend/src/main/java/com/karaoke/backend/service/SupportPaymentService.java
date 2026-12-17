@@ -20,6 +20,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.*;
@@ -121,7 +122,9 @@ public class SupportPaymentService {
             String walletCode,
             boolean guestDonation,
             OffsetDateTime expiresAt,
-            OffsetDateTime passExpiresAt) {
+            OffsetDateTime passExpiresAt,
+            long serverNowEpochMs,
+            int remainingSeconds) {
     }
 
     public record SupporterPassDto(
@@ -628,11 +631,19 @@ public class SupportPaymentService {
     }
 
     private SupportOrderDto toOrderDto(PaymentOrderEntity order, SupporterPassEntity pass) {
+        OffsetDateTime serverNow = OffsetDateTime.now();
+        long serverNowEpochMs = serverNow.toInstant().toEpochMilli();
         String effectiveStatus = ("PENDING".equalsIgnoreCase(order.getStatus())
                 && order.getExpiresAt() != null
-                && OffsetDateTime.now().isAfter(order.getExpiresAt()))
+                && serverNow.isAfter(order.getExpiresAt()))
                 ? "EXPIRED"
                 : order.getStatus();
+        int maxExpirySeconds = ORDER_EXPIRY_MINUTES * 60;
+        int remainingSeconds = 0;
+        if ("PENDING".equalsIgnoreCase(effectiveStatus) && order.getExpiresAt() != null) {
+            long diffSeconds = Duration.between(serverNow, order.getExpiresAt()).getSeconds();
+            remainingSeconds = (int) Math.max(0L, Math.min(maxExpirySeconds, diffSeconds));
+        }
         String qrUrl = buildVietQrUrl(order.getAmountVnd(), order.getOrderCode());
         GameConfigService.PartyPassConfig cfg = gameConfigService.partyPassConfig();
         int grantedDays = calculateGrantedDays(order.getAmountVnd(), cfg);
@@ -665,7 +676,9 @@ public class SupportPaymentService {
                 order.getWalletCode(),
                 isGuestDevGift,
                 order.getExpiresAt(),
-                pass != null ? pass.getExpiresAt() : null
+                pass != null ? pass.getExpiresAt() : null,
+                serverNowEpochMs,
+                remainingSeconds
         );
     }
 

@@ -13,7 +13,8 @@ const SUPPORTER_PASS_EXPIRES_KEY = "karaokePassExpiresAt";
 const PENDING_ORDER_CODE_KEY = "karaokePendingOrderCode";
 const WALLET_CODE_KEY = "karaokeWalletCode";
 const PENDING_ROOM_ID_KEY = "karaokePendingRoomId";
-const PLAYER_TOKEN_KEY = "karaokePlayerToken";
+export const PLAYER_TOKEN_STORAGE_KEY = "karaokePlayerToken";
+const PLAYER_TOKEN_KEY = PLAYER_TOKEN_STORAGE_KEY;
 const GUEST_ENTERED_KEY = "karaokeGuestEntered";
 const ADMIN_SESSION_HINT_KEY = "karaokeAdminActive";
 
@@ -75,31 +76,53 @@ export const storage = {
         write(USER_NAME_KEY, value);
     },
     getUserId(): string {
-        return read(USER_ID_KEY) || "";
+        return readSession(USER_ID_KEY) || read(USER_ID_KEY) || "";
     },
     setUserId(value: string): void {
-        write(USER_ID_KEY, value);
+        if (value) {
+            writeSession(USER_ID_KEY, value);
+        } else {
+            removeSession(USER_ID_KEY);
+            remove(USER_ID_KEY);
+        }
     },
     getRoomName(): string {
-        return read(ROOM_NAME_KEY) || "";
+        return readSession(ROOM_NAME_KEY) || read(ROOM_NAME_KEY) || "";
     },
     setRoomName(value: string): void {
-        write(ROOM_NAME_KEY, value);
+        if (value) {
+            writeSession(ROOM_NAME_KEY, value);
+        } else {
+            removeSession(ROOM_NAME_KEY);
+            remove(ROOM_NAME_KEY);
+        }
     },
     getRoomId(): string {
-        return read(ROOM_ID_KEY) || "";
+        return readSession(ROOM_ID_KEY) || read(ROOM_ID_KEY) || "";
     },
     setRoomId(value: string): void {
-        write(ROOM_ID_KEY, value);
+        if (value) {
+            writeSession(ROOM_ID_KEY, value);
+        } else {
+            removeSession(ROOM_ID_KEY);
+            remove(ROOM_ID_KEY);
+        }
     },
     getSessionToken(): string {
-        return read(SESSION_TOKEN_KEY) || "";
+        return readSession(SESSION_TOKEN_KEY) || read(SESSION_TOKEN_KEY) || "";
     },
     setSessionToken(value: string): void {
-        write(SESSION_TOKEN_KEY, value);
+        if (value) {
+            writeSession(SESSION_TOKEN_KEY, value);
+        } else {
+            removeSession(SESSION_TOKEN_KEY);
+            remove(SESSION_TOKEN_KEY);
+        }
     },
     clearSessionToken(): void {
+        removeSession(SESSION_TOKEN_KEY);
         remove(SESSION_TOKEN_KEY);
+        removeSession(LEGACY_ROOM_JOIN_TOKEN_KEY);
         remove(LEGACY_ROOM_JOIN_TOKEN_KEY);
     },
     getRemoteVolume(): number {

@@ -213,9 +213,18 @@ describe("Player Account, Avatar & 2-Way Guest Friend Lock UI", () => {
         fireEvent.click(screen.getByRole("button", { name: "OK" }));
         expect(screen.queryByText("Lưu hồ sơ thành công!")).not.toBeInTheDocument();
 
-        // Password change uses plain Vietnamese without technical jargon
+        // Avatar preset buttons must be exposed with accessible button role (not role="listitem", KA-07)
+        const presetBtn = screen.getByRole("button", { name: /Sao Mic Vàng/i });
+        expect(presetBtn).toHaveAttribute("aria-pressed", "true");
+
+        // Password change inline validation marks invalid field & uses plain Vietnamese (KB-11)
         fireEvent.click(screen.getByRole("button", { name: /Đổi mật khẩu/i }));
         fireEvent.change(screen.getByLabelText("Mật khẩu hiện tại"), { target: { value: "oldpass1" } });
+        fireEvent.change(screen.getByLabelText(/Mật khẩu mới/i), { target: { value: "123" } });
+        fireEvent.click(screen.getByRole("button", { name: "Cập nhật mật khẩu" }));
+        expect(screen.getByText(/tối thiểu 6 ký tự/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/Mật khẩu mới/i)).toHaveAttribute("aria-invalid", "true");
+
         fireEvent.change(screen.getByLabelText(/Mật khẩu mới/i), { target: { value: "newpass123" } });
         fireEvent.click(screen.getByRole("button", { name: "Cập nhật mật khẩu" }));
 

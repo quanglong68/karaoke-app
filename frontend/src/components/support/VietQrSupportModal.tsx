@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supportService } from "../../services/supportService";
 import type { SupportOrder } from "../../types/room";
 import { storage } from "../../utils/storage";
+import { copyTextToClipboard } from "../../utils/clipboard";
 import { useOptionalPlayerAuth } from "../../context/PlayerAuthContext";
 import PixelIcon from "../ui/PixelIcon";
 import Modal from "../ui/Modal";
@@ -171,9 +172,25 @@ export default function VietQrSupportModal({
             setRemainingSec(null);
             return;
         }
+        const MAX_QR_VALIDITY_SEC = 20 * 60;
+        const receivedAtMs = Date.now();
+        let deadlineMs: number;
+        if (typeof order.remainingSeconds === "number" && Number.isFinite(order.remainingSeconds)) {
+            const clampedInitialSec = Math.max(0, Math.min(MAX_QR_VALIDITY_SEC, Math.floor(order.remainingSeconds)));
+            deadlineMs = receivedAtMs + clampedInitialSec * 1000;
+        } else {
+            const serverOffsetMs =
+                typeof order.serverNowEpochMs === "number" && Number.isFinite(order.serverNowEpochMs)
+                    ? order.serverNowEpochMs - receivedAtMs
+                    : 0;
+            const rawDiffMs = new Date(order.expiresAt).getTime() - (receivedAtMs + serverOffsetMs);
+            const clampedDiffMs = Math.max(0, Math.min(MAX_QR_VALIDITY_SEC * 1000, rawDiffMs));
+            deadlineMs = receivedAtMs + clampedDiffMs;
+        }
+
         const updateRemaining = () => {
-            const diffMs = new Date(order.expiresAt).getTime() - Date.now();
-            setRemainingSec(Math.max(0, Math.ceil(diffMs / 1000)));
+            const diffSec = Math.ceil((deadlineMs - Date.now()) / 1000);
+            setRemainingSec(Math.max(0, Math.min(MAX_QR_VALIDITY_SEC, diffSec)));
         };
         updateRemaining();
         const timer = window.setInterval(updateRemaining, 1000);
@@ -253,11 +270,11 @@ export default function VietQrSupportModal({
 
     const handleCopyPass = async () => {
         if (!order?.passCode) return;
-        try {
-            await navigator.clipboard.writeText(order.passCode);
+        const ok = await copyTextToClipboard(order.passCode);
+        if (ok) {
             setCopiedCode(true);
             window.setTimeout(() => setCopiedCode(false), 2000);
-        } catch {
+        } else {
             setCopiedCode(false);
         }
     };
@@ -521,9 +538,11 @@ export default function VietQrSupportModal({
                                     type="button"
                                     className="pbtn pbtn--ghost pbtn--sm"
                                     onClick={() => {
-                                        void navigator.clipboard?.writeText(order.orderCode).then(() => {
-                                            setCopiedOrderCode(true);
-                                            window.setTimeout(() => setCopiedOrderCode(false), 1800);
+                                        void copyTextToClipboard(order.orderCode).then((ok) => {
+                                            if (ok) {
+                                                setCopiedOrderCode(true);
+                                                window.setTimeout(() => setCopiedOrderCode(false), 1800);
+                                            }
                                         });
                                     }}
                                 >

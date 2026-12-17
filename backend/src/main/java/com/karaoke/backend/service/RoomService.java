@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -165,7 +166,7 @@ public class RoomService {
         String token = sessionService.issue(room.getRoomId(), user.getUserId());
         log.info("Room created: {} (vipRoom={}, account={})", room.getRoomId(), isPartyPass,
                 account != null ? account.getUsername() : "guest");
-        return new RoomJoinResponse(RoomView.from(room), user, token, room.getSettings());
+        return new RoomJoinResponse(RoomView.from(room, user), user, token, room.getSettings());
     }
 
     public RoomJoinResponse joinRoom(String roomId, String userName) {
@@ -201,7 +202,7 @@ public class RoomService {
             playerPresenceRegistry.markPlayerInRoom(account.getId(), room.getRoomId(), room.getRoomName());
         }
         String token = sessionService.issue(room.getRoomId(), user.getUserId());
-        return new RoomJoinResponse(RoomView.from(room), user, token, room.settingsOrDefault());
+        return new RoomJoinResponse(RoomView.from(room, user), user, token, room.settingsOrDefault());
     }
 
     private User buildRoomUser(Room room, String safeUserName, boolean isHost, boolean isReady,
@@ -278,7 +279,7 @@ public class RoomService {
 
     public RoomJoinResponse rejoin(String sessionToken) {
         SessionService.SessionInfo info = requireSession(sessionToken);
-        Room room = rooms.get(info.roomId());
+        Room room = getRoom(info.roomId());
         if (room == null) {
             sessionService.revoke(sessionToken);
             throw AppException.notFound("ROOM_NOT_FOUND");
@@ -289,7 +290,39 @@ public class RoomService {
             throw AppException.unauthorized("SESSION_INVALID");
         }
         room.touch();
-        return new RoomJoinResponse(RoomView.from(room), user, sessionToken, room.settingsOrDefault());
+        return new RoomJoinResponse(RoomView.from(room, user), user, sessionToken, room.settingsOrDefault());
+    }
+
+    public RoomJoinResponse syncUserIdentity(String roomId, String userId, String sessionToken,
+            PlayerAccountEntity account) {
+        if (account == null) {
+            throw AppException.unauthorized("AUTH_REQUIRED");
+        }
+        Room room = requireRoom(roomId);
+        String safeUserName = sanitizeName(account.getDisplayName(), "USER_NAME_INVALID", MAX_NAME_LENGTH);
+        User updatedUser;
+        synchronized (room) {
+            User existing = room.getUserById(userId);
+            if (existing == null) {
+                throw AppException.unauthorized("SESSION_INVALID");
+            }
+            String accountBadge = resolveBadge(account, null);
+            String effectiveBadge = !"NONE".equals(accountBadge)
+                    ? accountBadge
+                    : (existing.getBadge() != null ? existing.getBadge() : "NONE");
+            existing.setUserName(safeUserName);
+            existing.setAccountId(account.getId());
+            existing.setAvatarUrl(account.getAvatarUrl());
+            existing.setBadge(effectiveBadge);
+            existing.setGuest(false);
+            room.touch();
+            updatedUser = existing;
+        }
+        if (playerPresenceRegistry != null) {
+            playerPresenceRegistry.markPlayerInRoom(account.getId(), room.getRoomId(), room.getRoomName());
+        }
+        return new RoomJoinResponse(RoomView.from(room, updatedUser), updatedUser, sessionToken,
+                room.settingsOrDefault());
     }
 
     public SessionService.SessionInfo requireSession(String sessionToken) {
@@ -300,8 +333,20 @@ public class RoomService {
         return info;
     }
 
+    public static String normalizeRoomId(String rawRoomId) {
+        if (rawRoomId == null) {
+            return null;
+        }
+        String normalized = rawRoomId.trim();
+        while (normalized.startsWith("#")) {
+            normalized = normalized.substring(1).trim();
+        }
+        return normalized.toLowerCase(Locale.ROOT);
+    }
+
     public Room getRoom(String roomId) {
-        return roomId == null ? null : rooms.get(roomId);
+        String normalized = normalizeRoomId(roomId);
+        return (normalized == null || normalized.isEmpty()) ? null : rooms.get(normalized);
     }
 
     public Room requireRoom(String roomId) {
@@ -330,6 +375,7 @@ public class RoomService {
         if (room == null) {
             return false;
         }
+        String canonicalRoomId = room.getRoomId();
         boolean removed = false;
         boolean wasPerformer = false;
         synchronized (room) {
@@ -344,7 +390,7 @@ public class RoomService {
             room.getBuzzerCount().remove(userId);
             room.getBuzzerLastClickAt().remove(userId);
             if (leavingAccountId != null && playerPresenceRegistry != null) {
-                playerPresenceRegistry.clearPlayerRoom(leavingAccountId, roomId);
+                playerPresenceRegistry.clearPlayerRoom(leavingAccountId, canonicalRoomId);
             }
             if (wasPerformer) {
                 room.setCurrentPerformanceUser(null);
@@ -361,8 +407,8 @@ public class RoomService {
             }
         }
         if (removed) {
-            rooms.remove(roomId, room);
-            notifyRoomRemoved(roomId);
+            rooms.remove(canonicalRoomId, room);
+            notifyRoomRemoved(canonicalRoomId);
         }
         return wasPerformer;
     }

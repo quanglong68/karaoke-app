@@ -294,4 +294,21 @@ class GameServiceTest {
         closeTask.getValue().run();
         verify(sessionRegistry).closeSessions(List.of("ws-guest-1"));
     }
+
+    @Test
+    void joinMessageBroadcastsAuthoritativePlayerListAndLobbyState() {
+        Room room = roomWithTwoPlayers();
+        String roomId = room.getRoomId();
+        String hostId = room.getUsers().get(0).getUserId();
+
+        gameService.handleGameMessage(roomId, new SocketMessage(MessageType.JOIN, "", hostId, roomId), hostId);
+
+        ArgumentCaptor<SocketMessage> captor = ArgumentCaptor.forClass(SocketMessage.class);
+        verify(messagingTemplate, atLeastOnce())
+                .convertAndSend(eq("/topic/room/" + roomId), captor.capture());
+        boolean hasJoinWithTwoPlayers = captor.getAllValues().stream()
+                .filter(m -> m.getType() == MessageType.JOIN)
+                .anyMatch(m -> m.getContent() instanceof List<?> list && list.size() == 2);
+        assertTrue(hasJoinWithTwoPlayers, "JOIN message must broadcast authoritative 2-player roster");
+    }
 }

@@ -20,7 +20,7 @@ import type {
     PlayerProfile,
     VipPackage,
 } from "../types/player";
-import { storage } from "../utils/storage";
+import { PLAYER_TOKEN_STORAGE_KEY, storage } from "../utils/storage";
 
 export const FALLBACK_AVATAR_PRESETS: AvatarPreset[] = [
     { id: "mic-star", label: "Sao Mic Vàng", emoji: "🎤", bgFrom: "#FF9A8B", bgTo: "#FF6A88", accent: "#FFF3D1" },
@@ -158,6 +158,33 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         void refreshProfile();
     }, [refreshProfile]);
+
+    // KB-14 / B03: Cross-tab auth synchronization when player logs in/out or switches accounts in another tab.
+    useEffect(() => {
+        const handleStorage = (event: StorageEvent) => {
+            if (event.key !== null && event.key !== PLAYER_TOKEN_STORAGE_KEY) {
+                return;
+            }
+            const nextToken = storage.getPlayerToken();
+            if (!nextToken) {
+                playerSocketService.disconnect();
+                setPlayer(null);
+                setFriendsDashboard(null);
+                setPendingInvites([]);
+                setProfileModalOpen(false);
+                setFriendsOpen(false);
+                setLoading(false);
+                return;
+            }
+            void refreshProfile().then((prof) => {
+                if (prof) {
+                    void refreshFriends();
+                }
+            });
+        };
+        window.addEventListener("storage", handleStorage);
+        return () => window.removeEventListener("storage", handleStorage);
+    }, [refreshProfile, refreshFriends]);
 
     useEffect(() => {
         if (!player) {

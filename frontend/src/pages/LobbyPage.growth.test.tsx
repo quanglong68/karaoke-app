@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LobbyPage from "./LobbyPage";
@@ -136,10 +136,16 @@ describe("LobbyPage Solo Challenge & Hũ Mì Tôm", () => {
             expect(screen.getByText(/Sơn Tùng Fake/i)).toBeInTheDocument();
         });
 
-        // Switch to Tự chọn bài tab and search/verify system catalog
+        // Switch to Tự chọn bài tab and verify diacritic-free search + selected chip tray (KB-12 / KB-P2-04)
         fireEvent.click(screen.getByRole("tab", { name: /Tự chọn bài/i }));
-        expect(screen.getByText("Cắt Đôi Nỗi Sầu")).toBeInTheDocument();
-        expect(screen.getByText("Nơi Này Có Anh")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Bỏ chọn hết/i })).toBeInTheDocument();
+        const catalogGroup = screen.getByRole("group", { name: /Kho nhạc hệ thống/i });
+        const searchBox = screen.getByLabelText(/Tìm tên bài hát/i);
+        fireEvent.change(searchBox, { target: { value: "cat doi" } });
+        expect(within(catalogGroup).getByRole("button", { name: /Cắt Đôi Nỗi Sầu/i })).toBeInTheDocument();
+        expect(within(catalogGroup).queryByRole("button", { name: /Nơi Này Có Anh/i })).not.toBeInTheDocument();
+        fireEvent.change(searchBox, { target: { value: "" } });
+        expect(within(catalogGroup).getByRole("button", { name: /Nơi Này Có Anh/i })).toBeInTheDocument();
 
         // Enter full-screen Solo Room
         fireEvent.click(screen.getByRole("button", { name: /Vào phòng hát Solo ngay/i }));

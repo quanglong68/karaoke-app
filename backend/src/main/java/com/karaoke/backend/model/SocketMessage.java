@@ -13,8 +13,14 @@ public class SocketMessage {
     private String sender;
     private String senderName;
     private String roomId;
+    private String messageId;
+    private Long sentAtEpochMs;
 
     public SocketMessage(MessageType type, Object content, String sender, String roomId) {
-        this(type, content, sender, null, roomId);
+        this(type, content, sender, null, roomId, null, null);
+    }
+
+    public SocketMessage(MessageType type, Object content, String sender, String senderName, String roomId) {
+        this(type, content, sender, senderName, roomId, null, null);
     }
 }

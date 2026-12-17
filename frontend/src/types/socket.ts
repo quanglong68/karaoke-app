@@ -27,4 +27,6 @@ export interface SocketMessage {
     sender: string;
     senderName?: string;
     roomId: string;
+    messageId?: string;
+    sentAtEpochMs?: number;
 }

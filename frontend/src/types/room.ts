@@ -1,4 +1,5 @@
 import type { GameState, MusicInfo } from "./game";
+import type { SocketMessage } from "./socket";
 import type { User } from "./user";
 
 export interface ActiveRoundState {
@@ -24,6 +25,7 @@ export interface RoomSummary {
   vipRoom?: boolean;
   players?: User[] | null;
   activeRound?: ActiveRoundState | null;
+  recentMessages?: SocketMessage[] | null;
 }
 
 export interface SoloSongItem {
@@ -125,6 +127,8 @@ export interface SupportOrder {
   guestDonation?: boolean;
   expiresAt: string;
   passExpiresAt: string | null;
+  serverNowEpochMs?: number;
+  remainingSeconds?: number;
 }
 
 export interface SupporterPassInfo {

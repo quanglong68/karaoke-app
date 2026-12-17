@@ -13,6 +13,7 @@ import Mascot from "../components/ui/Mascot";
 import LobbyModal, { type PlayMode } from "../components/lobby/LobbyModal";
 import { useToast } from "../hooks/useToast";
 import { storage } from "../utils/storage";
+import { normalizeRoomCode } from "../utils/roomCode";
 import { preloadVideo } from "../utils/videoPreload";
 import SoloChallengeModal from "../components/solo/SoloChallengeModal";
 import SupporterTipBox from "../components/support/SupporterTipBox";
@@ -34,7 +35,11 @@ export default function LobbyPage() {
     const [guestEntered, setGuestEntered] = useState(() => storage.isGuestEntered());
     const [isVerifiedAdmin, setIsVerifiedAdmin] = useState(false);
     const [playMode, setPlayMode] = useState<PlayMode>(null);
-    const [submitting, setSubmitting] = useState(false);
+    const [creatingRoom, setCreatingRoom] = useState(false);
+    const [joiningRoom, setJoiningRoom] = useState(false);
+    const [joinError, setJoinError] = useState<string | null>(null);
+    const createLockRef = useRef(false);
+    const joinLockRef = useRef(false);
     const [refreshTick, setRefreshTick] = useState(0);
     const [refreshing, setRefreshing] = useState(false);
     const [soloOpen, setSoloOpen] = useState(false);
@@ -168,14 +173,15 @@ export default function LobbyPage() {
     };
 
     const handleCreate = async () => {
-        if (submitting || !ensureName()) return;
+        if (createLockRef.current || creatingRoom || !ensureName()) return;
         if (!roomName.trim()) {
             showToast("error", "Hãy nhập tên phòng.");
             return;
         }
+        createLockRef.current = true;
         storage.setRoomName(roomName.trim());
         storage.setUserName(userName.trim());
-        setSubmitting(true);
+        setCreatingRoom(true);
         setActiveVipConflict(null);
         try {
             const activePass = passCode || storage.getPassCode() || undefined;
@@ -209,19 +215,24 @@ export default function LobbyPage() {
             }
             showToast("error", getApiErrorMessage(error, "Không thể tạo phòng. Vui lòng thử lại."));
         } finally {
-            setSubmitting(false);
+            createLockRef.current = false;
+            setCreatingRoom(false);
         }
     };
 
     const handleJoinRoom = async (roomIdToJoin: string) => {
-        if (submitting || !ensureName()) return;
-        const targetRoomId = roomIdToJoin.trim();
+        if (joinLockRef.current || joiningRoom || !ensureName()) return;
+        const targetRoomId = normalizeRoomCode(roomIdToJoin);
         if (!targetRoomId) {
-            showToast("error", "Vui lòng nhập ID phòng.");
+            const msg = "Vui lòng nhập ID phòng (ví dụ: a1b2c3d4).";
+            setJoinError(msg);
+            showToast("error", msg);
             return;
         }
+        joinLockRef.current = true;
+        setJoinError(null);
         storage.setUserName(userName.trim());
-        setSubmitting(true);
+        setJoiningRoom(true);
         try {
             const activePass = passCode || storage.getPassCode() || undefined;
             const data = await roomService.joinRoom(targetRoomId, userName.trim(), activePass);
@@ -235,26 +246,23 @@ export default function LobbyPage() {
             navigate(`/room/${data.room.roomId}`);
         } catch (error) {
             const code = getApiErrorCode(error);
+            let errText = getApiErrorMessage(error, "Không thể tham gia phòng. Vui lòng thử lại.");
             if (code === "ROOM_NOT_FOUND") {
-                showToast("error", "Không tìm thấy phòng. Vui lòng kiểm tra lại ID.");
-                return;
+                errText = "Không tìm thấy phòng. Vui lòng kiểm tra lại ID.";
+            } else if (code === "ROOM_FULL") {
+                errText = "Phòng đã đầy. Vui lòng chọn phòng khác.";
+            } else if (code === "ROOM_PLAYING") {
+                errText = "Phòng đang chơi, vui lòng chọn phòng khác.";
+            } else if (code === "RATE_LIMITED") {
+                errText = "Bạn thao tác quá nhanh, vui lòng thử lại sau.";
+            } else {
+                console.error("Failed to join room", error);
             }
-            if (code === "ROOM_FULL") {
-                showToast("error", "Phòng đã đầy. Vui lòng chọn phòng khác.");
-                return;
-            }
-            if (code === "ROOM_PLAYING") {
-                showToast("error", "Phòng đang chơi, vui lòng chọn phòng khác.");
-                return;
-            }
-            if (code === "RATE_LIMITED") {
-                showToast("error", "Bạn thao tác quá nhanh, vui lòng thử lại sau.");
-                return;
-            }
-            console.error("Failed to join room", error);
-            showToast("error", getApiErrorMessage(error, "Không thể tham gia phòng. Vui lòng thử lại."));
+            setJoinError(errText);
+            showToast("error", errText);
         } finally {
-            setSubmitting(false);
+            joinLockRef.current = false;
+            setJoiningRoom(false);
         }
     };
 
@@ -441,15 +449,21 @@ export default function LobbyPage() {
                                     value={roomName}
                                     maxLength={32}
                                     onChange={(e) => setRoomName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                                            e.preventDefault();
+                                            void handleCreate();
+                                        }
+                                    }}
                                 />
                                 <button
                                     type="button"
                                     className="pbtn pbtn--primary"
                                     onClick={handleCreate}
-                                    disabled={submitting}
+                                    disabled={creatingRoom}
                                 >
                                     <PixelIcon name="sparkles" size={16} />
-                                    {submitting ? "Đang mở..." : "Tạo phòng"}
+                                    {creatingRoom ? "Đang mở..." : "Tạo phòng"}
                                 </button>
                             </div>
 
@@ -694,12 +708,19 @@ export default function LobbyPage() {
                 onSaveName={handleSaveName}
                 onCloseNameGate={() => setShowNameGate(false)}
                 playMode={playMode}
-                onPlayModeChange={setPlayMode}
+                onPlayModeChange={(mode) => {
+                    setPlayMode(mode);
+                    setJoinError(null);
+                }}
                 joinId={joinId}
-                onJoinIdChange={setJoinId}
+                onJoinIdChange={(value) => {
+                    setJoinId(value);
+                    if (joinError) setJoinError(null);
+                }}
+                joinError={joinError}
                 onJoinRoom={handleJoinRoom}
                 rooms={rooms}
-                submitting={submitting}
+                submitting={joiningRoom}
                 refreshing={refreshing}
                 onRefreshRooms={handleRefreshRooms}
             />

@@ -59,6 +59,10 @@ export default function GamePage() {
     const navigate = useNavigate();
     const [messages, setMessages] = useState<ChatEntry[]>([]);
     const nextChatIdRef = useRef(1);
+    const seenMessageIdsRef = useRef<Set<string>>(new Set());
+    const [wsConnected, setWsConnected] = useState(false);
+    const hasConnectedOnceRef = useRef(false);
+    const syncedPlayerIdRef = useRef<string | null>(null);
     const [userName, setUserName] = useState(() => storage.getUserName() || "Người chơi ẩn danh");
     const [userId, setUserId] = useState(() => storage.getUserId());
     const [sessionToken, setSessionToken] = useState(() => storage.getSessionToken());
@@ -217,7 +221,13 @@ export default function GamePage() {
     }, [gameState, gameSettings.countdownSeconds]);
 
     const isSinger = winnerUser?.userId === userId;
-    const { lyricsStatus, stopCapture } = usePitchCapture({
+    const {
+        lyricsStatus,
+        stopCapture,
+        volumeLevel,
+        currentPitchHz,
+        hasMicAudio,
+    } = usePitchCapture({
         enabled: gameState === "PERFORMANCE" && isSinger,
         sendLyricsOnFinish: gameState === "PERFORMANCE_EVALUATION" && isSinger,
         getStream: getLocalStream,
@@ -230,6 +240,39 @@ export default function GamePage() {
             });
         },
     });
+
+    const appendChatMessages = useCallback((incoming: SocketMessage[], notifySound: boolean) => {
+        if (!incoming || incoming.length === 0) return;
+        const freshEntries: ChatEntry[] = [];
+        let hasOtherMessage = false;
+        for (const msg of incoming) {
+            if (!msg || msg.type !== "CHAT") continue;
+            if (msg.messageId) {
+                if (seenMessageIdsRef.current.has(msg.messageId)) {
+                    continue;
+                }
+                seenMessageIdsRef.current.add(msg.messageId);
+                // Bound the dedup set size cleanly
+                if (seenMessageIdsRef.current.size > MAX_MESSAGES * 4) {
+                    const first = seenMessageIdsRef.current.values().next().value;
+                    if (first) seenMessageIdsRef.current.delete(first);
+                }
+            }
+            const id = msg.messageId || nextChatIdRef.current++;
+            freshEntries.push({ id, message: msg });
+            if (msg.sender !== userId) {
+                hasOtherMessage = true;
+            }
+        }
+        if (freshEntries.length === 0) return;
+        setMessages((prev) => [...prev, ...freshEntries].slice(-MAX_MESSAGES));
+        if (notifySound && hasOtherMessage) {
+            playSound("ting.mp3");
+            if (mobileTabRef.current !== "chat") {
+                setUnreadChat((count) => count + freshEntries.filter((e) => e.message.sender !== userId).length);
+            }
+        }
+    }, [playSound, userId]);
 
     const clearStoredSession = useCallback(() => {
         storage.clearSessionToken();
@@ -264,7 +307,13 @@ export default function GamePage() {
             playerListRef.current = data.room.players;
             if (data.room.gameState === "END_GAME") {
                 setEndGameRanked(rankPlayers(data.room.players));
+            } else if (data.room.gameState === "LOBBY") {
+                setEndGameRanked(null);
             }
+        }
+
+        if (Array.isArray(data.room.recentMessages) && data.room.recentMessages.length > 0) {
+            appendChatMessages(data.room.recentMessages, false);
         }
 
         const round = data.room.activeRound;
@@ -298,7 +347,7 @@ export default function GamePage() {
             preloadVideo(data.room.upcomingVideoUrl);
         }
         setCanConnect(true);
-    }, []);
+    }, [appendChatMessages]);
 
     useRoomEntry({
         roomId,
@@ -357,6 +406,7 @@ export default function GamePage() {
             setNotification(content);
             showToast("error", content);
         }
+        setEndGameRanked(null);
         setMyScore(0);
         setWinnerUser(null);
         setCurrentSongLyrics("");
@@ -379,14 +429,7 @@ export default function GamePage() {
                 }
                 break;
             case "CHAT": {
-                const chatId = nextChatIdRef.current++;
-                setMessages(prev => [...prev, { id: chatId, message }].slice(-MAX_MESSAGES));
-                if (message.sender !== userId) {
-                    playSound("ting.mp3");
-                    if (mobileTabRef.current !== "chat") {
-                        setUnreadChat(count => count + 1);
-                    }
-                }
+                appendChatMessages([message], true);
                 break;
             }
             case "PLAY_SEGMENT":
@@ -495,13 +538,14 @@ export default function GamePage() {
                 }
                 break;
         }
-    }, [handleLobbyMessage, handleRemovedFromRoom, handleRtcSignal, handleScoreShowMessage, playSound, userId]);
+    }, [appendChatMessages, handleLobbyMessage, handleRemovedFromRoom, handleRtcSignal, handleScoreShowMessage, playSound, userId]);
 
     const socketHandlersRef = useRef({
         handleSocketMessage,
         handleRemovedFromRoom,
         sendRoomMessage,
         showToast,
+        applySession,
     });
 
     useEffect(() => {
@@ -510,21 +554,50 @@ export default function GamePage() {
             handleRemovedFromRoom,
             sendRoomMessage,
             showToast,
+            applySession,
         };
     });
 
     useEffect(() => {
         if (!roomId || !userId || !sessionToken || !canConnect) return;
+        hasConnectedOnceRef.current = false;
+        setWsConnected(false);
 
         websocketService.connect(roomId, sessionToken, {
             onMessage: (message) => socketHandlersRef.current.handleSocketMessage(message),
             onConnected: () => {
+                setWsConnected(true);
                 socketHandlersRef.current.sendRoomMessage("JOIN", "");
+                // On reconnect (or initial late socket attach), pull authoritative roster + recent chat buffer
+                // so neither players (1/4 vs 2/4) nor early chat messages can ever be missed.
+                const isReconnect = hasConnectedOnceRef.current;
+                hasConnectedOnceRef.current = true;
+                if (sessionToken && !removedRef.current) {
+                    void roomService
+                        .rejoin(sessionToken)
+                        .then((data) => {
+                            if (removedRef.current) return;
+                            if (Array.isArray(data.room.players) && data.room.players.length > 0) {
+                                setPlayerList(data.room.players);
+                            }
+                            if (Array.isArray(data.room.recentMessages) && data.room.recentMessages.length > 0) {
+                                appendChatMessages(data.room.recentMessages, false);
+                            }
+                            if (isReconnect) {
+                                socketHandlersRef.current.applySession(data);
+                            }
+                        })
+                        .catch(() => undefined);
+                }
+            },
+            onDisconnected: () => {
+                setWsConnected(false);
             },
             onError: (text) => {
                 socketHandlersRef.current.showToast("error", text);
             },
             onSessionInvalid: () => {
+                setWsConnected(false);
                 socketHandlersRef.current.handleRemovedFromRoom(
                     "Phiên của bạn đã hết hiệu lực hoặc bạn đã được mời ra khỏi phòng.",
                 );
@@ -532,9 +605,77 @@ export default function GamePage() {
         });
 
         return () => {
+            setWsConnected(false);
             websocketService.disconnect();
         };
-    }, [roomId, userId, sessionToken, canConnect]);
+    }, [roomId, userId, sessionToken, canConnect, appendChatMessages]);
+
+    // L11 fallback: if socket is temporarily disconnected while sitting in LOBBY,
+    // gently sync room roster + chat every 3s so Host/Guest never stay stuck at 1/4.
+    useEffect(() => {
+        if (!canConnect || removedRef.current || gameState !== "LOBBY" || wsConnected || !sessionToken) {
+            return;
+        }
+        let active = true;
+        const syncOnce = () => {
+            void roomService
+                .rejoin(sessionToken)
+                .then((data) => {
+                    if (!active || removedRef.current) return;
+                    if (Array.isArray(data.room.players) && data.room.players.length > 0) {
+                        setPlayerList(data.room.players);
+                    }
+                    if (Array.isArray(data.room.recentMessages) && data.room.recentMessages.length > 0) {
+                        appendChatMessages(data.room.recentMessages, false);
+                    }
+                })
+                .catch(() => undefined);
+        };
+        const timerId = window.setInterval(syncOnce, 3000);
+        return () => {
+            active = false;
+            window.clearInterval(timerId);
+        };
+    }, [canConnect, gameState, wsConnected, sessionToken, appendChatMessages]);
+
+    // KB-10 / A07: when a guest signs up or logs in while inside a room, immediately
+    // upgrade their existing room seat via /api/rooms/sync-identity (preserving score/host/ready).
+    useEffect(() => {
+        if (!player || !sessionToken || !userId || removedRef.current) {
+            return;
+        }
+        const currentSeat = playerListRef.current.find((u) => u.userId === userId);
+        const alreadySynced =
+            currentSeat && currentSeat.isGuest === false && currentSeat.accountId === player.id;
+        if (alreadySynced) {
+            syncedPlayerIdRef.current = player.id;
+            return;
+        }
+        if (syncedPlayerIdRef.current === player.id) {
+            return;
+        }
+        syncedPlayerIdRef.current = player.id;
+        let active = true;
+        void roomService
+            .syncIdentity(sessionToken)
+            .then((res) => {
+                if (!active || removedRef.current) return;
+                storage.setUserName(res.user.userName);
+                setUserName(res.user.userName);
+                if (Array.isArray(res.room.players) && res.room.players.length > 0) {
+                    setPlayerList(res.room.players);
+                }
+                showToast("success", `Đã đồng bộ tài khoản ${res.user.userName} vào phòng!`);
+            })
+            .catch(() => {
+                if (active) {
+                    syncedPlayerIdRef.current = null;
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, [player, sessionToken, userId, showToast]);
 
     const handleLeaveRoom = useCallback(async () => {
         removedRef.current = true;
@@ -594,9 +735,10 @@ export default function GamePage() {
 
     const allReady = playerList.length > 1 && playerList.every(u => u.isHost || u.isReady);
 
-    const handleToggleReady = async () => {
+    const handleToggleReady = () => {
         if (!isReady && !hasMicPermission) {
-            await requestMicPermission(false);
+            // KB-P1-02: never block TOGGLE_READY behind browser mic permission prompt.
+            void requestMicPermission(false);
         }
         sendRoomMessage("TOGGLE_READY", "");
     };
@@ -671,6 +813,8 @@ export default function GamePage() {
                     onRemoteVolumeChange={setRemoteVolume}
                     onLeaveRoom={handleLeaveRoom}
                     onRename={handleOpenRename}
+                    wsConnected={wsConnected}
+                    onNotify={showToast}
                 />
             }
             main={
@@ -714,6 +858,13 @@ export default function GamePage() {
                             rankedPlayers={rankedPlayers}
                             lyricsStatus={lyricsStatus}
                             giftEvents={giftEvents}
+                            roomId={roomId}
+                            onNotify={showToast}
+                            volumeLevel={volumeLevel}
+                            currentPitchHz={currentPitchHz}
+                            hasMicPermission={hasMicPermission}
+                            hasCapturedAudio={hasMicAudio}
+                            waitingHostAfterEndGame={gameState === "END_GAME" && endGameRanked === null && !isHost}
                         />
                     }
                     controls={

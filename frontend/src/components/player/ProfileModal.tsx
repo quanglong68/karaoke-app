@@ -6,6 +6,7 @@ import { playerAuthService } from "../../services/playerAuthService";
 import { getApiErrorMessage } from "../../services/apiError";
 import { usePlayerAuth } from "../../context/PlayerAuthContext";
 import { storage } from "../../utils/storage";
+import { copyTextToClipboard } from "../../utils/clipboard";
 
 export default function ProfileModal() {
     const {
@@ -28,8 +29,13 @@ export default function ProfileModal() {
     const [savingPwd, setSavingPwd] = useState(false);
     const [copiedTag, setCopiedTag] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [curPwdError, setCurPwdError] = useState<string | null>(null);
+    const [newPwdError, setNewPwdError] = useState<string | null>(null);
+    const [pwdSubmitError, setPwdSubmitError] = useState<string | null>(null);
     const [successPopup, setSuccessPopup] = useState<{ title: string; message: string } | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const curPwdInputRef = useRef<HTMLInputElement | null>(null);
+    const newPwdInputRef = useRef<HTMLInputElement | null>(null);
 
     const playerId = player?.id ?? null;
 
@@ -38,6 +44,9 @@ export default function ProfileModal() {
             setDisplayName(player.displayName);
             setBio(player.bio || "");
             setErrorMsg(null);
+            setCurPwdError(null);
+            setNewPwdError(null);
+            setPwdSubmitError(null);
             setSuccessPopup(null);
             setShowPwdBox(false);
             setCurrentPassword("");
@@ -124,15 +133,33 @@ export default function ProfileModal() {
         }
     };
 
+    const focusInvalidField = (input: HTMLInputElement | null) => {
+        if (!input) return;
+        input.focus();
+        if (typeof input.scrollIntoView === "function") {
+            input.scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+    };
+
     const handleChangePassword = async (e: React.FormEvent) => {
         e.preventDefault();
         if (savingPwd) return;
+        setErrorMsg(null);
+        setCurPwdError(null);
+        setNewPwdError(null);
+        setPwdSubmitError(null);
+
+        if (player.hasPassword && !currentPassword) {
+            setCurPwdError("Vui lòng nhập mật khẩu hiện tại.");
+            focusInvalidField(curPwdInputRef.current);
+            return;
+        }
         if (newPassword.length < 6) {
-            setErrorMsg("Mật khẩu mới cần tối thiểu 6 ký tự.");
+            setNewPwdError("Mật khẩu mới cần tối thiểu 6 ký tự.");
+            focusInvalidField(newPwdInputRef.current);
             return;
         }
         setSavingPwd(true);
-        setErrorMsg(null);
         try {
             const res = await playerAuthService.changePassword({
                 currentPassword: player.hasPassword ? currentPassword : undefined,
@@ -147,7 +174,9 @@ export default function ProfileModal() {
                 message: "Mật khẩu mới đã được áp dụng cho tài khoản của bạn.",
             });
         } catch (err) {
-            setErrorMsg(getApiErrorMessage(err, "Đổi mật khẩu thất bại."));
+            const msg = getApiErrorMessage(err, "Đổi mật khẩu thất bại.");
+            setPwdSubmitError(msg);
+            focusInvalidField(player.hasPassword ? curPwdInputRef.current : newPwdInputRef.current);
         } finally {
             setSavingPwd(false);
         }
@@ -187,9 +216,11 @@ export default function ProfileModal() {
                                 type="button"
                                 className="pbtn pbtn--ghost pbtn--sm"
                                 onClick={() => {
-                                    void navigator.clipboard?.writeText(`#${player.playerTag}`).then(() => {
-                                        setCopiedTag(true);
-                                        window.setTimeout(() => setCopiedTag(false), 1800);
+                                    void copyTextToClipboard(`#${player.playerTag}`).then((ok) => {
+                                        if (ok) {
+                                            setCopiedTag(true);
+                                            window.setTimeout(() => setCopiedTag(false), 1800);
+                                        }
                                     });
                                 }}
                             >
@@ -239,14 +270,14 @@ export default function ProfileModal() {
                         </div>
                     </div>
 
-                    <div className="kb-preset-grid" role="list" aria-label="Bộ Avatar có sẵn">
+                    <div className="kb-preset-grid" role="group" aria-label="Bộ Avatar có sẵn">
                         {avatarPresets.map((preset) => {
                             const active = player.avatarUrl === `preset:${preset.id}`;
                             return (
                                 <button
                                     key={preset.id}
                                     type="button"
-                                    role="listitem"
+                                    aria-pressed={active}
                                     className={`kb-preset-btn${active ? " is-active" : ""}`}
                                     disabled={savingProfile || uploadingAvatar}
                                     onClick={() => void handlePickPreset(preset.id)}
@@ -340,29 +371,48 @@ export default function ProfileModal() {
                     </div>
 
                     {showPwdBox && (
-                        <form className="kb-auth-form kb-pwd-box" onSubmit={handleChangePassword}>
+                        <form className="kb-auth-form kb-pwd-box" onSubmit={handleChangePassword} noValidate>
                             {player.hasPassword && (
                                 <div className="kb-auth-field">
                                     <label className="p-label" htmlFor="kb-cur-pwd">Mật khẩu hiện tại</label>
                                     <input
+                                        ref={curPwdInputRef}
                                         id="kb-cur-pwd"
                                         className="p-input"
                                         type={showPwdText ? "text" : "password"}
                                         value={currentPassword}
-                                        onChange={(e) => setCurrentPassword(e.target.value)}
+                                        onChange={(e) => {
+                                            setCurrentPassword(e.target.value);
+                                            if (curPwdError) setCurPwdError(null);
+                                            if (pwdSubmitError) setPwdSubmitError(null);
+                                        }}
+                                        aria-invalid={Boolean(curPwdError || pwdSubmitError)}
+                                        aria-describedby={curPwdError ? "kb-cur-pwd-err" : pwdSubmitError ? "kb-pwd-submit-err" : undefined}
                                         disabled={savingPwd}
                                     />
+                                    {curPwdError && (
+                                        <p id="kb-cur-pwd-err" className="kb-inline-error" role="alert">
+                                            {curPwdError}
+                                        </p>
+                                    )}
                                 </div>
                             )}
                             <div className="kb-auth-field">
                                 <label className="p-label" htmlFor="kb-new-pwd">Mật khẩu mới (≥ 6 ký tự)</label>
                                 <div className="kb-password-input-wrap">
                                     <input
+                                        ref={newPwdInputRef}
                                         id="kb-new-pwd"
                                         className="p-input"
                                         type={showPwdText ? "text" : "password"}
                                         value={newPassword}
-                                        onChange={(e) => setNewPassword(e.target.value)}
+                                        onChange={(e) => {
+                                            setNewPassword(e.target.value);
+                                            if (newPwdError) setNewPwdError(null);
+                                            if (pwdSubmitError) setPwdSubmitError(null);
+                                        }}
+                                        aria-invalid={Boolean(newPwdError)}
+                                        aria-describedby={newPwdError ? "kb-new-pwd-err" : undefined}
                                         disabled={savingPwd}
                                     />
                                     <button
@@ -374,7 +424,17 @@ export default function ProfileModal() {
                                         {showPwdText ? "🙈" : "👁️"}
                                     </button>
                                 </div>
+                                {newPwdError && (
+                                    <p id="kb-new-pwd-err" className="kb-inline-error" role="alert">
+                                        {newPwdError}
+                                    </p>
+                                )}
                             </div>
+                            {pwdSubmitError && (
+                                <p id="kb-pwd-submit-err" className="kb-inline-error" role="alert">
+                                    {pwdSubmitError}
+                                </p>
+                            )}
                             <button type="submit" className="pbtn pbtn--primary pbtn--sm" disabled={savingPwd}>
                                 {savingPwd ? "Đang cập nhật..." : "Cập nhật mật khẩu"}
                             </button>

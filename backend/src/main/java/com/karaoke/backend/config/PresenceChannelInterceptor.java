@@ -19,6 +19,7 @@ import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 
 import java.security.Principal;
+import java.util.Objects;
 
 @Component
 public class PresenceChannelInterceptor implements ChannelInterceptor {
@@ -90,7 +91,11 @@ public class PresenceChannelInterceptor implements ChannelInterceptor {
 
         if (hasRoomAttempt) {
             SessionService.SessionInfo info = sessionService.validate(sessionToken);
-            if (info == null || requestedRoomId == null || !requestedRoomId.equals(info.roomId())) {
+            boolean roomMatches = info != null && requestedRoomId != null
+                    && (requestedRoomId.equals(info.roomId())
+                            || Objects.equals(RoomService.normalizeRoomId(requestedRoomId),
+                                    RoomService.normalizeRoomId(info.roomId())));
+            if (!roomMatches) {
                 throw new MessagingException("SESSION_INVALID");
             }
             Room room = roomService.getRoom(info.roomId());

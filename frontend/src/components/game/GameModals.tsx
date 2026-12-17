@@ -57,6 +57,12 @@ export default function GameModals({
                             value={renameValue}
                             maxLength={24}
                             onChange={(e) => onRenameValueChange(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                                    e.preventDefault();
+                                    onSaveRename();
+                                }
+                            }}
                             placeholder="Nhập tên mới"
                             autoFocus
                         />

@@ -1,7 +1,9 @@
+import { createPortal } from "react-dom";
 import type { RankedUser } from "./Leaderboard";
 import PixelIcon from "../ui/PixelIcon";
 import SupporterBadgeChip from "../ui/SupporterBadgeChip";
 import SupporterTipBox from "../support/SupporterTipBox";
+import { useAccessibleModal } from "../../hooks/useAccessibleModal";
 
 interface EndGameModalProps {
     open: boolean;
@@ -26,6 +28,11 @@ export default function EndGameModal({
     onReturnToReady,
     onPassChanged,
 }: EndGameModalProps) {
+    const dialogRef = useAccessibleModal<HTMLDivElement>({
+        open,
+        onClose: onReturnToReady,
+    });
+
     if (!open) return null;
 
     const entries: Array<{ user: RankedUser; rank: number }> = [];
@@ -37,16 +44,22 @@ export default function EndGameModal({
         entries.push({ user: player, rank: currentRank });
     });
 
+    const allZero = entries.length > 0 && entries.every(({ user }) => user.score === 0);
+    const rankCounts = new Map<number, number>();
+    entries.forEach(({ rank }) => {
+        rankCounts.set(rank, (rankCounts.get(rank) ?? 0) + 1);
+    });
+
     const selfName = rankedPlayers.find((p) => p.userId === userId)?.userName || "";
 
-    return (
+    const modalNode = (
         <div
             className="kb-endgame-backdrop"
             role="dialog"
             aria-modal="true"
             aria-labelledby="kb-endgame-title"
         >
-            <div className="kb-endgame-modal">
+            <div ref={dialogRef} tabIndex={-1} className="kb-endgame-modal">
                 <div className="p-window-bar kb-endgame-bar">
                     <span className="p-window-dots" aria-hidden="true">
                         <i /><i /><i />
@@ -54,7 +67,7 @@ export default function EndGameModal({
                     <span className="p-window-title pixel-label">hall-of-fame.exe</span>
                     <button
                         type="button"
-                        className="pbtn pbtn--sm"
+                        className="pbtn pbtn--sm kb-endgame-return-btn"
                         onClick={onReturnToReady}
                     >
                         <PixelIcon name="arrowLeft" size={14} />
@@ -76,19 +89,37 @@ export default function EndGameModal({
                             {entries.length > 0 ? (
                                 <div className="kb-podium-list">
                                     {entries.map(({ user, rank }) => {
-                                        const meta = RANK_TITLES[rank];
-                                        const tierClass = rank <= 3 ? `kb-podium-row--${rank}` : "kb-podium-row--other";
+                                        const isZeroScore = allZero || user.score === 0;
+                                        const isTied = (rankCounts.get(rank) ?? 0) > 1;
+                                        const meta = !isZeroScore ? RANK_TITLES[rank] : undefined;
+                                        const tierClass = !isZeroScore && rank <= 3
+                                            ? `kb-podium-row--${rank}`
+                                            : "kb-podium-row--other";
                                         const isMe = user.userId === userId;
+
+                                        let tierLabel: string | null = null;
+                                        if (allZero || (isZeroScore && isTied)) {
+                                            tierLabel = "ĐỒNG HẠNG · CHƯA GHI ĐIỂM";
+                                        } else if (isZeroScore) {
+                                            tierLabel = "CHƯA GHI ĐIỂM";
+                                        } else if (isTied) {
+                                            tierLabel = `ĐỒNG HẠNG ${rank}`;
+                                        } else if (meta) {
+                                            tierLabel = meta.label;
+                                        }
+
                                         return (
                                             <div
                                                 key={user.userId}
                                                 className={`kb-podium-row ${tierClass}${isMe ? " kb-podium-row--me" : ""}`}
                                             >
-                                                <div className={`kb-podium-medal kb-podium-medal--${Math.min(rank, 4)}`}>
+                                                <div className={`kb-podium-medal kb-podium-medal--${isZeroScore ? 4 : Math.min(rank, 4)}`}>
                                                     <span className="kb-podium-medal__icon" aria-hidden="true">
-                                                        {meta ? meta.icon : `#${rank}`}
+                                                        {isZeroScore ? "🎤" : meta ? meta.icon : `#${rank}`}
                                                     </span>
-                                                    <span className="kb-podium-medal__num">TOP {rank}</span>
+                                                    <span className="kb-podium-medal__num">
+                                                        {isZeroScore ? "0 Đ" : `TOP ${rank}`}
+                                                    </span>
                                                 </div>
 
                                                 <div className="kb-podium-player">
@@ -99,8 +130,8 @@ export default function EndGameModal({
                                                         </span>
                                                         <SupporterBadgeChip badge={user.badge} />
                                                     </div>
-                                                    {meta && (
-                                                        <span className="kb-podium-tier-label">{meta.label}</span>
+                                                    {tierLabel && (
+                                                        <span className="kb-podium-tier-label">{tierLabel}</span>
                                                     )}
                                                 </div>
 
@@ -132,4 +163,10 @@ export default function EndGameModal({
             </div>
         </div>
     );
+
+    if (typeof document !== "undefined" && document.body) {
+        return createPortal(modalNode, document.body);
+    }
+
+    return modalNode;
 }

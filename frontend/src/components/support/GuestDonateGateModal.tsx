@@ -34,7 +34,7 @@ export default function GuestDonateGateModal({
                         onClick={onRegisterNow}
                     >
                         <PixelIcon name="sparkles" size={16} />
-                        🚀 Đăng ký / Đăng nhập ngay
+                        Đăng ký / Đăng nhập ngay
                     </button>
 
                     <button

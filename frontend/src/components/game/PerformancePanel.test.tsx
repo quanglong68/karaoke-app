@@ -69,4 +69,41 @@ describe("PerformancePanel", () => {
 
         expect(screen.queryByRole("button", { name: /Hát xong rồi/ })).not.toBeInTheDocument();
     });
+
+    it("renders live pitch Hz readout and shows honest no-mic warning when hasMicPermission is false", () => {
+        const { rerender } = render(
+            <PerformancePanel
+                perfCountdown={45}
+                totalSeconds={60}
+                minSeconds={15}
+                lyrics="la la la"
+                isSinger
+                singerName="Host"
+                onFinish={vi.fn()}
+                volumeLevel={0.65}
+                currentPitchHz={330.4}
+                hasMicPermission={true}
+            />,
+        );
+
+        expect(screen.getByText("330 Hz")).toBeInTheDocument();
+        expect(screen.queryByText(/Chưa có bản ghi micro để chấm/)).not.toBeInTheDocument();
+
+        rerender(
+            <PerformancePanel
+                perfCountdown={45}
+                totalSeconds={60}
+                minSeconds={15}
+                lyrics="la la la"
+                isSinger
+                singerName="Host"
+                onFinish={vi.fn()}
+                volumeLevel={0}
+                currentPitchHz={0}
+                hasMicPermission={false}
+            />,
+        );
+
+        expect(screen.getByText(/Chưa có bản ghi micro để chấm \(0đ\)/)).toBeInTheDocument();
+    });
 });

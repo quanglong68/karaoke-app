@@ -20,6 +20,11 @@ interface StageContentProps {
     musicInfo: MusicInfo;
     muted?: boolean;
     lyricsStatus?: LyricsStatus;
+    roomId?: string;
+    onNotify?: (type: "success" | "error" | "info", text: string) => void;
+    volumeLevel?: number;
+    currentPitchHz?: number;
+    hasMicPermission?: boolean;
 }
 
 export default function StageContent({
@@ -38,6 +43,11 @@ export default function StageContent({
     musicInfo,
     muted = false,
     lyricsStatus = "idle",
+    roomId,
+    onNotify,
+    volumeLevel = 0,
+    currentPitchHz = 0,
+    hasMicPermission,
 }: StageContentProps) {
     if (gameState === "LOBBY") {
         return (
@@ -46,6 +56,8 @@ export default function StageContent({
                 isHost={isHost}
                 onKick={onKick}
                 maxPlayers={maxPlayers}
+                roomId={roomId}
+                onNotify={onNotify}
             />
         );
     }
@@ -61,6 +73,9 @@ export default function StageContent({
                 singerName={singerName}
                 onFinish={onFinishPerformance}
                 lyricsStatus={lyricsStatus}
+                volumeLevel={volumeLevel}
+                currentPitchHz={currentPitchHz}
+                hasMicPermission={hasMicPermission}
             />
         );
     }

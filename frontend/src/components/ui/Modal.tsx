@@ -1,8 +1,9 @@
-import { useEffect, useId } from "react";
+import { useId } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import PixelIcon from "./PixelIcon";
 import type { PixelIconName } from "./PixelIcon";
+import { useAccessibleModal } from "../../hooks/useAccessibleModal";
 
 interface ModalProps {
     title: ReactNode;
@@ -15,15 +16,7 @@ interface ModalProps {
 
 export default function Modal({ title, icon, wide = false, onClose, children, actions }: ModalProps) {
     const titleId = useId();
-
-    useEffect(() => {
-        if (!onClose) return;
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === "Escape") onClose();
-        };
-        window.addEventListener("keydown", handleKeyDown);
-        return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [onClose]);
+    const dialogRef = useAccessibleModal<HTMLDivElement>({ open: true, onClose });
 
     const content = (
         <div
@@ -32,7 +25,14 @@ export default function Modal({ title, icon, wide = false, onClose, children, ac
                 if (event.target === event.currentTarget) onClose?.();
             }}
         >
-            <div className={`p-modal${wide ? " p-modal--wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+            <div
+                ref={dialogRef}
+                tabIndex={-1}
+                className={`p-modal${wide ? " p-modal--wide" : ""}`}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+            >
                 <div className="p-modal-head">
                     <span className="p-modal-title" id={titleId} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                         {icon && <PixelIcon name={icon} size={18} />}

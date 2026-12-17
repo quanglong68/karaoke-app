@@ -150,7 +150,7 @@ export default function GiftShopModal({
                             }}
                         >
                             <PixelIcon name="sparkles" size={16} />
-                            🚀 Đăng ký / Đăng nhập ngay
+                            Đăng ký / Đăng nhập ngay
                         </button>
                         <button
                             type="button"

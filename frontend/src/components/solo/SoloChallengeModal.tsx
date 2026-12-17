@@ -17,24 +17,64 @@ interface SoloChallengeModalProps {
 type LoadStatus = "loading" | "error" | "ready";
 type SongPickMode = "random" | "custom";
 
+function foldVietnamese(text: string): string {
+    return text
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[đĐ]/g, "d")
+        .toLowerCase()
+        .trim();
+}
+
+function canonicalSongBaseTitle(songName: string): string {
+    return foldVietnamese(songName)
+        .replace(/\s*\((?:doan|part)\s*\d+\)\s*$/i, "")
+        .replace(/\s+\d+$/, "")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
 function pickRandomSubset(pool: SoloSongItem[], count: number, excludeIds: Set<string>): SoloSongItem[] {
-    const byName = new Map<string, SoloSongItem>();
-    for (const s of pool) {
-        const key = s.songName.trim().toLowerCase();
-        if (!byName.has(key) || !excludeIds.has(s.id)) {
-            if (!byName.has(key)) byName.set(key, s);
+    // Shuffle the full pool first, then greedily select clips with distinct base titles
+    // so two clips of the same song (e.g. Đoạn 1 & Đoạn 2) never appear in the same random set.
+    const freshFirst = pool.filter((s) => !excludeIds.has(s.id));
+    const orderedPools = [freshFirst, pool.filter((s) => excludeIds.has(s.id))];
+    const picked: SoloSongItem[] = [];
+    const usedIds = new Set<string>();
+    const usedBaseTitles = new Set<string>();
+
+    const shuffle = <T,>(items: T[]): T[] => {
+        const copy = [...items];
+        for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+    };
+
+    for (const bucket of orderedPools) {
+        for (const song of shuffle(bucket)) {
+            if (picked.length >= count) break;
+            if (usedIds.has(song.id)) continue;
+            const baseKey = canonicalSongBaseTitle(song.songName);
+            if (baseKey && usedBaseTitles.has(baseKey)) continue;
+            usedIds.add(song.id);
+            if (baseKey) usedBaseTitles.add(baseKey);
+            picked.push(song);
         }
     }
-    const uniquePool = Array.from(byName.values());
-    const source = uniquePool.length >= count ? uniquePool : pool;
-    const freshFirst = source.filter((s) => !excludeIds.has(s.id));
-    const candidates = freshFirst.length >= count ? freshFirst : source;
-    const copy = [...candidates];
-    for (let i = copy.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]];
+
+    if (picked.length < count) {
+        for (const song of shuffle(pool)) {
+            if (picked.length >= count) break;
+            if (!usedIds.has(song.id)) {
+                usedIds.add(song.id);
+                picked.push(song);
+            }
+        }
     }
-    return copy.slice(0, count);
+
+    return picked;
 }
 
 export default function SoloChallengeModal({
@@ -66,7 +106,7 @@ export default function SoloChallengeModal({
                 const fullPool = data.allSongs && data.allSongs.length > 0 ? data.allSongs : data.songs;
                 const initialSongs = pickRandomSubset(fullPool, Math.min(3, fullPool.length), new Set());
                 setRandomSongs(initialSongs);
-                setCustomSelectedIds((prev) => (prev.length > 0 ? prev : initialSongs.map((s) => s.id)));
+                setCustomSelectedIds((prev) => (prev.length > 0 ? prev : initialSongs.slice(0, 1).map((s) => s.id)));
                 setLoadStatus("ready");
                 setLoadError("");
             })
@@ -87,10 +127,15 @@ export default function SoloChallengeModal({
     }, [challenge]);
 
     const filteredCatalog = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
+        const q = foldVietnamese(searchQuery);
         if (!q) return catalog;
-        return catalog.filter((s) => s.songName.toLowerCase().includes(q));
+        return catalog.filter((s) => foldVietnamese(s.songName).includes(q));
     }, [catalog, searchQuery]);
+
+    const selectedCustomSongs = useMemo(() => {
+        const map = new Map(catalog.map((s) => [s.id, s]));
+        return customSelectedIds.map((id) => map.get(id)).filter((s): s is SoloSongItem => Boolean(s));
+    }, [catalog, customSelectedIds]);
 
     const activePlaylist = useMemo(() => {
         if (pickMode === "random") return randomSongs;
@@ -235,10 +280,48 @@ export default function SoloChallengeModal({
                                 </div>
                             ) : (
                                 <div className="kb-solo-picker-box">
+                                    <div className="kb-solo-selected-tray" aria-label="Danh sách bài đã chọn">
+                                        <div className="kb-solo-selected-tray__head">
+                                            <span className="p-tiny p-muted">
+                                                Đã chọn <strong>{selectedCustomSongs.length}/3</strong> bài
+                                                {selectedCustomSongs.length >= 3 && " (đã đủ — bấm × hoặc Bỏ chọn hết để đổi)"}
+                                            </span>
+                                            {selectedCustomSongs.length > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className="pbtn pbtn--ghost pbtn--sm"
+                                                    onClick={() => setCustomSelectedIds([])}
+                                                >
+                                                    Bỏ chọn hết
+                                                </button>
+                                            )}
+                                        </div>
+                                        {selectedCustomSongs.length > 0 ? (
+                                            <div className="kb-solo-selected-chips">
+                                                {selectedCustomSongs.map((song, idx) => (
+                                                    <span key={song.id} className="kb-solo-selected-chip">
+                                                        <span>#{idx + 1} {song.songName}</span>
+                                                        <button
+                                                            type="button"
+                                                            className="kb-solo-selected-chip__remove"
+                                                            aria-label={`Bỏ chọn ${song.songName}`}
+                                                            onClick={() => handleToggleCustomSong(song.id)}
+                                                        >
+                                                            ×
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="p-tiny p-muted" style={{ margin: 0 }}>
+                                                Chọn 1 đến 3 bài bên dưới để lên sân khấu Solo.
+                                            </p>
+                                        )}
+                                    </div>
                                     <input
                                         type="search"
                                         className="p-input"
-                                        placeholder="Tìm tên bài trong kho..."
+                                        placeholder="Tìm tên bài (có dấu hoặc không dấu)..."
                                         aria-label="Tìm tên bài hát"
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
