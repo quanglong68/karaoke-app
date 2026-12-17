@@ -92,20 +92,26 @@ function Leaderboard({
                                         size={24}
                                         ring={user.badge === "PREMIUM" ? "premium" : user.badge === "VIP_HOST" ? "vip" : "none"}
                                     />
-                                    <span className="rank-name" title={user.userName}>
-                                        {user.userName}
-                                    </span>
-                                    {isMeUser && (
-                                        <span className="kb-me-tag" title="Bạn">
-                                            Bạn
+                                    <div className="rank-identity">
+                                        <span className="rank-name" title={user.userName}>
+                                            {user.userName}
                                         </span>
-                                    )}
-                                    {isGuestUser && (
-                                        <span className="kb-guest-tag" title="Người chơi Khách (không thể kết bạn)">
-                                            Khách
-                                        </span>
-                                    )}
-                                    <SupporterBadgeChip badge={user.badge} />
+                                        {(isMeUser || isGuestUser || user.badge) && (
+                                            <div className="rank-tags">
+                                                {isMeUser && (
+                                                    <span className="kb-me-tag" title="Bạn">
+                                                        Bạn
+                                                    </span>
+                                                )}
+                                                {isGuestUser && (
+                                                    <span className="kb-guest-tag" title="Người chơi Khách (không thể kết bạn)">
+                                                        Khách
+                                                    </span>
+                                                )}
+                                                <SupporterBadgeChip badge={user.badge} />
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                                 <div className="rank-right-col">
                                     {canAddFriend && user.accountId && (
