@@ -880,7 +880,11 @@ export default function GamePage() {
                     mobileTab={mobileTab}
                     onMobileTabChange={handleMobileTabChange}
                     unreadChat={unreadChat}
-                    strip={<MobilePlayerStrip rankedPlayers={rankedPlayers} userId={userId} />}
+                    strip={
+                        gameState !== "LOBBY" && rankedPlayers.length > 0 ? (
+                            <MobilePlayerStrip rankedPlayers={rankedPlayers} userId={userId} />
+                        ) : undefined
+                    }
                     center={
                         <GameStage
                             gameState={gameState}

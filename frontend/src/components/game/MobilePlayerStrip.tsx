@@ -10,6 +10,10 @@ interface MobilePlayerStripProps {
 }
 
 function MobilePlayerStrip({ rankedPlayers, userId }: MobilePlayerStripProps) {
+    if (rankedPlayers.length === 0) {
+        return null;
+    }
+
     return (
         <div className="mobile-players" aria-label="Người chơi trong phòng">
             {rankedPlayers.map((user) => (

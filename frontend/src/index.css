@@ -1285,8 +1285,10 @@ textarea.p-input {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-family: var(--font-pixel);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: 0.95rem;
+  font-weight: 800;
   color: var(--mustard-ink);
 }
 
@@ -3712,11 +3714,17 @@ input[type="file"].p-input::file-selector-button {
 
   .mobile-players {
     display: flex;
+    flex: 0 0 auto;
     gap: 6px;
     width: 100%;
     overflow-x: auto;
     padding-bottom: 2px;
     scrollbar-width: none;
+  }
+
+  .mobile-players:empty,
+  .game-center:has(.lobby-panel) .mobile-players {
+    display: none;
   }
 
   .mobile-players::-webkit-scrollbar {
@@ -3759,6 +3767,7 @@ input[type="file"].p-input::file-selector-button {
   }
 
   .game-controls {
+    flex-shrink: 0;
     width: 100%;
   }
 
@@ -3936,6 +3945,7 @@ input[type="file"].p-input::file-selector-button {
     justify-content: center;
     gap: 5px;
     padding: 5px 8px;
+    min-height: 38px;
   }
 }
 
@@ -7977,33 +7987,66 @@ input[type="file"].p-input::file-selector-button {
   }
 
   .game-header {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    align-items: center;
     padding: 5px 10px;
-    gap: 4px 8px;
+    gap: 4px 6px;
   }
 
   .game-brand {
-    font-size: 0.86rem;
+    font-size: 0.84rem;
+    gap: 5px;
   }
 
   .game-header-meta {
+    flex: 1 1 auto;
+    min-width: 0;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 4px;
   }
 
   .game-header-meta .pbtn--sm {
-    padding: 3px 7px;
+    padding: 3px 6px;
     font-size: 0.72rem;
+    gap: 3px;
   }
 
   .game-header-meta .p-chip {
     padding: 3px 6px;
     font-size: 0.72rem;
+    gap: 3px;
   }
 
-  .kb-room-chip-name,
-  .kb-user-chip-name {
+  .game-header-meta .kb-user-chip {
+    padding: 2px 6px;
+  }
+
+  .game-volume {
+    padding: 2px 5px;
+    gap: 3px;
+    border-width: 2px;
+  }
+
+  .game-volume-label {
+    display: none;
+  }
+
+  .game-volume input[type="range"] {
+    width: 48px;
+  }
+
+  .game-volume-value {
+    min-width: 28px;
+    font-size: 0.7rem;
+  }
+
+  .kb-room-chip-name {
     max-width: 72px;
+  }
+
+  .kb-user-chip-name {
+    max-width: 66px;
   }
 
   .game-layout {
@@ -8012,8 +8055,8 @@ input[type="file"].p-input::file-selector-button {
     grid-template-areas:
       "center chat"
       "board chat";
-    gap: 10px;
-    padding: 8px 12px;
+    gap: 8px 10px;
+    padding: 6px 10px;
     flex: 1;
     min-height: 0;
     overflow: hidden;
@@ -8022,7 +8065,7 @@ input[type="file"].p-input::file-selector-button {
   .game-center {
     grid-area: center;
     justify-content: flex-start;
-    gap: 8px;
+    gap: 6px;
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
@@ -8038,30 +8081,78 @@ input[type="file"].p-input::file-selector-button {
   .stage-frame:has(.lobby-panel),
   .stage-frame:has(.perf-panel) {
     aspect-ratio: auto;
-    min-height: 200px;
+    min-height: 238px;
     max-height: none;
-    flex: 1 1 210px;
+    flex: 1 1 auto;
+  }
+
+  .lobby-panel {
+    padding: 8px 10px;
+    gap: 6px;
+    min-height: 230px;
+  }
+
+  .lobby-panel-head {
+    gap: 6px;
+  }
+
+  .lobby-panel-title {
+    font-size: 1rem;
+  }
+
+  .lobby-panel-head-right {
+    gap: 4px;
+  }
+
+  .lobby-panel-head-right .pbtn--sm,
+  .lobby-panel-head-right .p-chip {
+    padding: 3px 6px;
+    font-size: 0.72rem;
+  }
+
+  .player-grid {
+    gap: 8px;
+  }
+
+  .player-card {
+    padding: 6px 6px 5px;
+    gap: 2px;
+  }
+
+  .game-controls {
+    min-height: 0;
+    flex-shrink: 0;
+  }
+
+  .game-controls .pbtn--xl {
+    padding: 10px 20px;
+    font-size: 1rem;
   }
 
   .leaderboard {
     grid-area: board;
     position: static;
-    max-height: 112px;
+    max-height: 110px;
     min-height: 0;
     overflow: hidden;
+  }
+
+  .leaderboard .p-panel-head {
+    padding: 5px 10px;
+    font-size: 0.8rem;
   }
 
   .leaderboard-list {
     flex-direction: row;
     flex-wrap: wrap;
     gap: 6px;
-    padding: 6px 8px;
+    padding: 5px 8px;
     overflow-y: auto;
   }
 
   .rank-row {
     flex: 1 1 150px;
-    padding: 5px 7px;
+    padding: 4px 7px;
   }
 
   .chat-panel {
@@ -8075,8 +8166,13 @@ input[type="file"].p-input::file-selector-button {
 
   .kb-gift-bar {
     margin-top: 0;
-    padding: 6px 8px;
-    gap: 6px;
+    padding: 5px 8px;
+    gap: 5px;
+  }
+
+  .kb-gift-btn {
+    min-height: 54px;
+    padding: 4px 6px;
   }
 }
 
@@ -8095,6 +8191,12 @@ input[type="file"].p-input::file-selector-button {
   .kb-gift-btn {
     min-height: 58px;
     flex-shrink: 0;
+  }
+
+  .kb-gift-scroll-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 1.35rem;
   }
 
   .kick-btn {
@@ -8162,24 +8264,39 @@ input[type="file"].p-input::file-selector-button {
     min-height: 38px;
   }
 
-  .countdown-card {
-    padding: 10px 12px;
-    gap: 4px;
+  .stage-overlay:has(.countdown-card) {
+    padding: 4px;
+  }
+
+  .overlay-card.countdown-card {
+    padding: 6px 10px;
+    gap: 2px;
+  }
+
+  .countdown-card .overlay-kicker {
+    font-size: 0.58rem;
+    line-height: 1.1;
   }
 
   .countdown-card .overlay-title {
-    font-size: 0.92rem;
+    font-size: 0.86rem;
+    line-height: 1.15;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .countdown-card .countdown-digit {
-    font-size: 3.5rem;
+    font-size: 2.9rem;
+    line-height: 0.94;
     -webkit-text-stroke: 2px var(--ink);
-    text-shadow: 4px 4px 0 var(--ink);
+    text-shadow: 3px 3px 0 var(--ink);
   }
 
   .countdown-card .overlay-text {
-    font-size: 0.76rem;
-    line-height: 1.3;
+    font-size: 0.72rem;
+    line-height: 1.22;
   }
 }
 
