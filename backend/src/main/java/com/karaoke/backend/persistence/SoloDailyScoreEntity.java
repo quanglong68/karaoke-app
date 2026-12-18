@@ -22,7 +22,7 @@ public class SoloDailyScoreEntity {
     @Column(name = "challenge_date", nullable = false)
     private LocalDate challengeDate;
 
-    @Column(name = "player_name", nullable = false, length = 24)
+    @Column(name = "player_name", nullable = false, length = 32)
     private String playerName;
 
     @Column(name = "avatar_seed", nullable = false, length = 36)

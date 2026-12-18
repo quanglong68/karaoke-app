@@ -27,6 +27,7 @@ public class PresenceChannelInterceptor implements ChannelInterceptor {
     private static final String TOPIC_ROOM_PREFIX = "/topic/room/";
     private static final String TOPIC_PLAYER_PREFIX = "/topic/player/";
     private static final String USER_RTC_QUEUE = "/user/queue/rtc";
+    private static final String USER_ERRORS_QUEUE = "/user/queue/errors";
     private static final int MAX_SESSIONS_PER_USER = 3;
     private static final int MAX_SESSIONS_PER_PLAYER = 5;
 
@@ -153,7 +154,9 @@ public class PresenceChannelInterceptor implements ChannelInterceptor {
         }
         PresenceRegistry.PresenceInfo presence = requirePresence(accessor);
         String expected = TOPIC_ROOM_PREFIX + presence.getRoomId();
-        boolean allowed = expected.equals(destination) || USER_RTC_QUEUE.equals(destination);
+        boolean allowed = expected.equals(destination)
+                || USER_RTC_QUEUE.equals(destination)
+                || USER_ERRORS_QUEUE.equals(destination);
         if (!allowed) {
             throw new MessagingException("FORBIDDEN_DESTINATION");
         }

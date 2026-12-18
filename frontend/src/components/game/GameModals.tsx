@@ -1,4 +1,5 @@
 import type { User } from "../../types/user";
+import { MAX_USER_NAME_LENGTH } from "../../constants/game";
 import Modal from "../ui/Modal";
 import PixelIcon from "../ui/PixelIcon";
 
@@ -55,7 +56,7 @@ export default function GameModals({
                             id="game-rename-input"
                             className="p-input"
                             value={renameValue}
-                            maxLength={24}
+                            maxLength={MAX_USER_NAME_LENGTH}
                             onChange={(e) => onRenameValueChange(e.target.value)}
                             onKeyDown={(e) => {
                                 if (e.key === "Enter" && !e.nativeEvent.isComposing) {

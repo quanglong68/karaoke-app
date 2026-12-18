@@ -6,6 +6,7 @@ import { playerAuthService } from "../../services/playerAuthService";
 import { getApiErrorMessage } from "../../services/apiError";
 import { usePlayerAuth, type AuthModalMode } from "../../context/PlayerAuthContext";
 import { storage } from "../../utils/storage";
+import { MAX_USER_NAME_LENGTH } from "../../constants/game";
 
 interface WelcomeAuthGateProps {
     onEnterGuest: (guestName: string) => void;
@@ -21,6 +22,7 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
     const [displayName, setDisplayName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState("");
@@ -30,13 +32,29 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
     const [guestError, setGuestError] = useState("");
 
     const googleBtnRef = useRef<HTMLDivElement | null>(null);
+    const lastGoogleWidthRef = useRef<number>(0);
 
     useEffect(() => {
         if (!googleClientId) return;
         let cancelled = false;
+        let resizeTimer: number | null = null;
+        let observer: ResizeObserver | null = null;
+        lastGoogleWidthRef.current = 0;
 
-        const renderGoogleButton = () => {
+        const computeSafeWidth = () => {
+            const parentWidth = googleBtnRef.current?.parentElement?.clientWidth || 0;
+            const fallbackWidth = typeof window !== "undefined" ? window.innerWidth - 56 : 280;
+            const containerWidth = parentWidth > 0 ? parentWidth : fallbackWidth;
+            return Math.min(300, Math.max(220, Math.floor(containerWidth - 8)));
+        };
+
+        const renderGoogleButton = (force = false) => {
             if (cancelled || !googleBtnRef.current || !window.google?.accounts?.id) return;
+            const safeWidth = computeSafeWidth();
+            if (!force && lastGoogleWidthRef.current > 0 && Math.abs(safeWidth - lastGoogleWidthRef.current) < 4) {
+                return;
+            }
+            lastGoogleWidthRef.current = safeWidth;
             googleBtnRef.current.innerHTML = "";
             window.google.accounts.id.initialize({
                 client_id: googleClientId,
@@ -56,8 +74,6 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
                     }
                 },
             });
-            const containerWidth = googleBtnRef.current.parentElement?.clientWidth || window.innerWidth - 56;
-            const safeWidth = Math.max(200, Math.min(320, Math.floor(containerWidth)));
             window.google.accounts.id.renderButton(googleBtnRef.current, {
                 theme: "outline",
                 size: "large",
@@ -68,33 +84,50 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
             });
         };
 
+        const scheduleReRender = () => {
+            if (cancelled) return;
+            if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+            resizeTimer = window.setTimeout(() => {
+                resizeTimer = null;
+                renderGoogleButton(false);
+            }, 120);
+        };
+
+        const parentEl = googleBtnRef.current?.parentElement;
+        if (parentEl && typeof ResizeObserver !== "undefined") {
+            observer = new ResizeObserver(scheduleReRender);
+            observer.observe(parentEl);
+        }
+        window.addEventListener("resize", scheduleReRender);
+
+        const onScriptLoad = () => renderGoogleButton(true);
+        let attachedScript: HTMLScriptElement | null = null;
+
         if (window.google?.accounts?.id) {
-            renderGoogleButton();
-            return () => {
-                cancelled = true;
-            };
+            renderGoogleButton(true);
+        } else {
+            const existing = document.querySelector<HTMLScriptElement>('script[data-google-gsi="1"]');
+            if (existing) {
+                attachedScript = existing;
+                existing.addEventListener("load", onScriptLoad);
+            } else {
+                const script = document.createElement("script");
+                script.src = "https://accounts.google.com/gsi/client";
+                script.async = true;
+                script.defer = true;
+                script.dataset.googleGsi = "1";
+                script.addEventListener("load", onScriptLoad);
+                document.head.appendChild(script);
+                attachedScript = script;
+            }
         }
-
-        const existing = document.querySelector<HTMLScriptElement>('script[data-google-gsi="1"]');
-        if (existing) {
-            existing.addEventListener("load", renderGoogleButton);
-            return () => {
-                cancelled = true;
-                existing.removeEventListener("load", renderGoogleButton);
-            };
-        }
-
-        const script = document.createElement("script");
-        script.src = "https://accounts.google.com/gsi/client";
-        script.async = true;
-        script.defer = true;
-        script.dataset.googleGsi = "1";
-        script.addEventListener("load", renderGoogleButton);
-        document.head.appendChild(script);
 
         return () => {
             cancelled = true;
-            script.removeEventListener("load", renderGoogleButton);
+            if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+            observer?.disconnect();
+            window.removeEventListener("resize", scheduleReRender);
+            attachedScript?.removeEventListener("load", onScriptLoad);
         };
     }, [googleClientId, mode, applyAuthSession]);
 
@@ -136,6 +169,10 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
             setErrorMsg("Mật khẩu cần tối thiểu 6 ký tự.");
             return;
         }
+        if (password !== confirmPassword) {
+            setErrorMsg("Mật khẩu nhập lại không khớp.");
+            return;
+        }
         setSubmitting(true);
         try {
             const res = await playerAuthService.register({
@@ -171,8 +208,8 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
             setGuestError("Hãy nhập tên hiển thị của bạn.");
             return;
         }
-        if (trimmed.length > 24) {
-            setGuestError("Tên hiển thị tối đa 24 ký tự.");
+        if (trimmed.length > MAX_USER_NAME_LENGTH) {
+            setGuestError(`Tên hiển thị tối đa ${MAX_USER_NAME_LENGTH} ký tự.`);
             return;
         }
         onEnterGuest(trimmed);
@@ -215,6 +252,7 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
                                     className={`kb-auth-tab${mode === "login" ? " is-active" : ""}`}
                                     onClick={() => {
                                         setMode("login");
+                                        setConfirmPassword("");
                                         setErrorMsg("");
                                     }}
                                 >
@@ -227,6 +265,7 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
                                     className={`kb-auth-tab${mode === "register" ? " is-active" : ""}`}
                                     onClick={() => {
                                         setMode("register");
+                                        setConfirmPassword("");
                                         setErrorMsg("");
                                     }}
                                 >
@@ -338,6 +377,25 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
                                     </div>
                                 </div>
 
+                                {mode === "register" && (
+                                    <div className="kb-auth-field">
+                                        <label className="p-label" htmlFor="kb-welcome-confirm-password">
+                                            Nhập lại mật khẩu *
+                                        </label>
+                                        <input
+                                            id="kb-welcome-confirm-password"
+                                            className="p-input"
+                                            type={showPassword ? "text" : "password"}
+                                            autoComplete="new-password"
+                                            maxLength={72}
+                                            placeholder="Nhập lại mật khẩu để xác nhận..."
+                                            value={confirmPassword}
+                                            onChange={(e) => setConfirmPassword(e.target.value)}
+                                            disabled={submitting}
+                                        />
+                                    </div>
+                                )}
+
                                 {errorMsg && (
                                     <div className="kb-inline-error" role="alert">
                                         {errorMsg}
@@ -396,7 +454,7 @@ export default function WelcomeAuthGate({ onEnterGuest }: WelcomeAuthGateProps) 
                                             id="kb-welcome-guest-name"
                                             className="p-input"
                                             type="text"
-                                            maxLength={24}
+                                            maxLength={MAX_USER_NAME_LENGTH}
                                             placeholder="Nhập tên hiển thị (VD: Linh, Nam...)"
                                             value={guestName}
                                             onChange={(e) => {

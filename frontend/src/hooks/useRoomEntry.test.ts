@@ -107,4 +107,36 @@ describe("useRoomEntry", () => {
         expect(onRedirectHome).toHaveBeenCalledWith("invite-77");
         expect(roomService.joinRoom).not.toHaveBeenCalled();
     });
+
+    it("passes the exact API error message to onRedirectHome when invite auto-join fails (KB-P1-01)", async () => {
+        vi.useFakeTimers();
+        try {
+            storage.setUserName("Nguyễn Hoàng Minh Quân Ca Sĩ VIP");
+            vi.mocked(roomService.joinRoom).mockRejectedValueOnce(makeApiError(404, "ROOM_NOT_FOUND"));
+
+            const onSessionReady = vi.fn();
+            const onSessionCleared = vi.fn();
+            const onCanConnectChange = vi.fn();
+            const showToast = vi.fn();
+            const onRedirectHome = vi.fn();
+
+            renderHook(() =>
+                useRoomEntry({
+                    roomId: "dead-room",
+                    onSessionReady,
+                    onSessionCleared,
+                    onCanConnectChange,
+                    showToast,
+                    onRedirectHome,
+                }),
+            );
+
+            await vi.advanceTimersByTimeAsync(1500);
+
+            expect(showToast).toHaveBeenCalledWith("error", "Không tìm thấy phòng.");
+            expect(onRedirectHome).toHaveBeenCalledWith(undefined, "Không tìm thấy phòng.");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

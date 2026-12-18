@@ -186,8 +186,28 @@ export default function SoloChallengeModal({
 
     if (!open) return null;
 
+    const soloReady = loadStatus === "ready" && Boolean(challenge) && catalog.length > 0;
+
     return (
-        <Modal title="Thử thách Solo Hôm Nay" icon="mic" wide onClose={onClose}>
+        <Modal
+            title="Thử thách Solo Hôm Nay"
+            icon="mic"
+            wide
+            onClose={onClose}
+            actions={
+                soloReady ? (
+                    <button
+                        type="button"
+                        className="pbtn pbtn--primary pbtn--block kb-solo-sticky-cta"
+                        disabled={activePlaylist.length === 0}
+                        onClick={handleEnterSoloRoom}
+                    >
+                        <PixelIcon name="play" size={16} />
+                        Vào phòng hát Solo ngay ({activePlaylist.length} bài)
+                    </button>
+                ) : undefined
+            }
+        >
             <div className="kb-solo-body">
                 <div className="kb-solo-head">
                     <h2 id="solo-challenge-title" className="modal-title">
@@ -359,16 +379,6 @@ export default function SoloChallengeModal({
                                     </div>
                                 </div>
                             )}
-
-                            <button
-                                type="button"
-                                className="pbtn pbtn--primary pbtn--block"
-                                disabled={activePlaylist.length === 0}
-                                onClick={handleEnterSoloRoom}
-                            >
-                                <PixelIcon name="play" size={16} />
-                                Vào phòng hát Solo ngay ({activePlaylist.length} bài)
-                            </button>
                         </div>
 
                         {/* Right Column: Top 10 Virtual + Real Solo Leaderboard */}

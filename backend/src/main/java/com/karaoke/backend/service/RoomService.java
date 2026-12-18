@@ -32,7 +32,7 @@ import java.util.function.Consumer;
 public class RoomService {
     private static final Logger log = LoggerFactory.getLogger(RoomService.class);
 
-    private static final int MAX_NAME_LENGTH = 24;
+    private static final int MAX_NAME_LENGTH = 32;
     private static final int MAX_ROOM_NAME_LENGTH = 32;
     private static final int MAX_ACTIVE_ROOMS = 500;
     private static final long ROOM_TTL_MILLIS = 6 * 60 * 60 * 1000L;

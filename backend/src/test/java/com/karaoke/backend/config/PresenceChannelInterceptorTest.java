@@ -97,6 +97,7 @@ class PresenceChannelInterceptorTest {
 
         interceptor.preSend(subscribe("/topic/room/" + ROOM_ID), channel);
         interceptor.preSend(subscribe("/user/queue/rtc"), channel);
+        interceptor.preSend(subscribe("/user/queue/errors"), channel);
 
         MessagingException otherRoom = assertThrows(MessagingException.class,
                 () -> interceptor.preSend(subscribe("/topic/room/OTHER"), channel));

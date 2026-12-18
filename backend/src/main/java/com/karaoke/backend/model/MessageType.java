@@ -21,5 +21,6 @@ public enum MessageType {
     USER_LYRICS,
     PRELOAD,
     RETURN_TO_LOBBY,
-    GIFT
+    GIFT,
+    ERROR
 }

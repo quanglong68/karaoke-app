@@ -113,6 +113,7 @@ export default function VietQrSupportModal({
     const [order, setOrder] = useState<SupportOrder | null>(null);
     const [copiedCode, setCopiedCode] = useState(false);
     const [copiedOrderCode, setCopiedOrderCode] = useState(false);
+    const [copyFeedback, setCopyFeedback] = useState("");
     const [remainingSec, setRemainingSec] = useState<number | null>(null);
 
     const parsedAmount = parseVndInput(amountText);
@@ -273,9 +274,11 @@ export default function VietQrSupportModal({
         const ok = await copyTextToClipboard(order.passCode);
         if (ok) {
             setCopiedCode(true);
+            setCopyFeedback("");
             window.setTimeout(() => setCopiedCode(false), 2000);
         } else {
             setCopiedCode(false);
+            setCopyFeedback(`Không sao chép tự động được — bạn hãy chép thủ công mã: ${order.passCode}`);
         }
     };
 
@@ -283,6 +286,7 @@ export default function VietQrSupportModal({
         setOrder(null);
         setErrorMsg("");
         setCheckFeedback("");
+        setCopyFeedback("");
         onClose();
     };
 
@@ -541,7 +545,13 @@ export default function VietQrSupportModal({
                                         void copyTextToClipboard(order.orderCode).then((ok) => {
                                             if (ok) {
                                                 setCopiedOrderCode(true);
+                                                setCopyFeedback("");
                                                 window.setTimeout(() => setCopiedOrderCode(false), 1800);
+                                            } else {
+                                                setCopiedOrderCode(false);
+                                                setCopyFeedback(
+                                                    `Không sao chép tự động được — bạn hãy copy thủ công nội dung CK: ${order.orderCode}`
+                                                );
                                             }
                                         });
                                     }}
@@ -549,6 +559,11 @@ export default function VietQrSupportModal({
                                     {copiedOrderCode ? "Đã chép" : "Sao chép"}
                                 </button>
                             </p>
+                            {copyFeedback && (
+                                <p className="p-tiny kb-pass-feedback" role="status">
+                                    {copyFeedback}
+                                </p>
+                            )}
                             <p>
                                 <strong>Thời hạn QR:</strong> Hiệu lực 20 phút
                                 {remainingSec !== null && (
@@ -578,6 +593,7 @@ export default function VietQrSupportModal({
                                     storage.clearPendingOrderCode();
                                     setOrder(null);
                                     setCheckFeedback("");
+                                    setCopyFeedback("");
                                 }}
                             >
                                 Đổi số tiền khác
@@ -636,6 +652,11 @@ export default function VietQrSupportModal({
                                     <PixelIcon name="link" size={13} />
                                     {copiedCode ? "Đã copy mã!" : "Copy mã dùng trên máy khác"}
                                 </button>
+                                {copyFeedback && (
+                                    <p className="p-tiny kb-pass-feedback" role="status">
+                                        {copyFeedback}
+                                    </p>
+                                )}
                             </div>
                         )}
                         <button

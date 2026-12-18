@@ -19,4 +19,5 @@ export type MessageType =
     | "RTC_SIGNAL"
     | "USER_LYRICS"
     | "RETURN_TO_LOBBY"
-    | "GIFT";
+    | "GIFT"
+    | "ERROR";

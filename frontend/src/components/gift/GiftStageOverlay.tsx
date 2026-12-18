@@ -10,19 +10,21 @@ interface GiftStageOverlayProps {
     events: ActiveGiftEvent[];
 }
 
+// Keep floating gift particles strictly along the left (2%–15%) and right (85%–97%)
+// perimeter lanes so they never cross over or obscure active singing lyrics in the center.
 const PARTICLE_SLOTS = [
-    { left: "8%", delay: "0ms", dur: "2400ms", drift: "-18px" },
-    { left: "16%", delay: "120ms", dur: "2700ms", drift: "22px" },
-    { left: "25%", delay: "60ms", dur: "2300ms", drift: "-12px" },
-    { left: "34%", delay: "220ms", dur: "2600ms", drift: "16px" },
-    { left: "44%", delay: "90ms", dur: "2200ms", drift: "-20px" },
-    { left: "53%", delay: "180ms", dur: "2800ms", drift: "18px" },
-    { left: "63%", delay: "40ms", dur: "2450ms", drift: "-16px" },
-    { left: "72%", delay: "260ms", dur: "2550ms", drift: "14px" },
-    { left: "82%", delay: "140ms", dur: "2350ms", drift: "-22px" },
-    { left: "91%", delay: "200ms", dur: "2650ms", drift: "12px" },
-    { left: "20%", delay: "320ms", dur: "2500ms", drift: "26px" },
-    { left: "68%", delay: "360ms", dur: "2400ms", drift: "-24px" },
+    { left: "3%", delay: "0ms", dur: "2400ms", drift: "6px" },
+    { left: "93%", delay: "120ms", dur: "2700ms", drift: "-6px" },
+    { left: "9%", delay: "60ms", dur: "2300ms", drift: "-4px" },
+    { left: "87%", delay: "220ms", dur: "2600ms", drift: "5px" },
+    { left: "14%", delay: "90ms", dur: "2200ms", drift: "-8px" },
+    { left: "85%", delay: "180ms", dur: "2800ms", drift: "8px" },
+    { left: "5%", delay: "40ms", dur: "2450ms", drift: "8px" },
+    { left: "95%", delay: "260ms", dur: "2550ms", drift: "-8px" },
+    { left: "11%", delay: "140ms", dur: "2350ms", drift: "-6px" },
+    { left: "90%", delay: "200ms", dur: "2650ms", drift: "6px" },
+    { left: "7%", delay: "320ms", dur: "2500ms", drift: "4px" },
+    { left: "88%", delay: "360ms", dur: "2400ms", drift: "-4px" },
 ];
 
 function particlesForEffect(effect: string, fallbackEmoji: string): string[] {

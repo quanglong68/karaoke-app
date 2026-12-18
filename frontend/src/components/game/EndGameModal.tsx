@@ -124,10 +124,10 @@ export default function EndGameModal({
 
                                                 <div className="kb-podium-player">
                                                     <div className="kb-podium-name-row">
-                                                        <span className="kb-podium-name">
+                                                        <span className="kb-podium-name" title={user.userName}>
                                                             {user.userName}
-                                                            {isMe && <span className="kb-podium-you"> (Bạn)</span>}
                                                         </span>
+                                                        {isMe && <span className="kb-podium-you">(Bạn)</span>}
                                                         <SupporterBadgeChip badge={user.badge} />
                                                     </div>
                                                     {tierLabel && (

@@ -43,14 +43,17 @@ export default function AuthModal() {
     const [displayName, setDisplayName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState("");
     const googleBtnRef = useRef<HTMLDivElement | null>(null);
+    const lastGoogleWidthRef = useRef<number>(0);
 
     useEffect(() => {
         if (authModalOpen) {
             setMode(authModalMode);
+            setConfirmPassword("");
             setErrorMsg("");
         }
     }, [authModalOpen, authModalMode]);
@@ -58,9 +61,24 @@ export default function AuthModal() {
     useEffect(() => {
         if (!authModalOpen || !googleClientId) return;
         let cancelled = false;
+        let resizeTimer: number | null = null;
+        let observer: ResizeObserver | null = null;
+        lastGoogleWidthRef.current = 0;
 
-        const renderGoogleButton = () => {
+        const computeSafeWidth = () => {
+            const parentWidth = googleBtnRef.current?.parentElement?.clientWidth || 0;
+            const fallbackWidth = typeof window !== "undefined" ? window.innerWidth - 64 : 280;
+            const containerWidth = parentWidth > 0 ? parentWidth : fallbackWidth;
+            return Math.min(300, Math.max(220, Math.floor(containerWidth - 8)));
+        };
+
+        const renderGoogleButton = (force = false) => {
             if (cancelled || !googleBtnRef.current || !window.google?.accounts?.id) return;
+            const safeWidth = computeSafeWidth();
+            if (!force && lastGoogleWidthRef.current > 0 && Math.abs(safeWidth - lastGoogleWidthRef.current) < 4) {
+                return;
+            }
+            lastGoogleWidthRef.current = safeWidth;
             googleBtnRef.current.innerHTML = "";
             window.google.accounts.id.initialize({
                 client_id: googleClientId,
@@ -80,8 +98,6 @@ export default function AuthModal() {
                     }
                 },
             });
-            const containerWidth = googleBtnRef.current.parentElement?.clientWidth || window.innerWidth - 64;
-            const safeWidth = Math.max(200, Math.min(320, Math.floor(containerWidth)));
             window.google.accounts.id.renderButton(googleBtnRef.current, {
                 theme: "outline",
                 size: "large",
@@ -92,25 +108,50 @@ export default function AuthModal() {
             });
         };
 
+        const scheduleReRender = () => {
+            if (cancelled) return;
+            if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+            resizeTimer = window.setTimeout(() => {
+                resizeTimer = null;
+                renderGoogleButton(false);
+            }, 120);
+        };
+
+        const parentEl = googleBtnRef.current?.parentElement;
+        if (parentEl && typeof ResizeObserver !== "undefined") {
+            observer = new ResizeObserver(scheduleReRender);
+            observer.observe(parentEl);
+        }
+        window.addEventListener("resize", scheduleReRender);
+
+        const onScriptLoad = () => renderGoogleButton(true);
+        let attachedScript: HTMLScriptElement | null = null;
+
         if (window.google?.accounts?.id) {
-            renderGoogleButton();
+            renderGoogleButton(true);
         } else {
-            const existing = document.querySelector<HTMLScriptElement>('script[data-google-gsi="true"]');
+            const existing = document.querySelector<HTMLScriptElement>('script[data-google-gsi="true"], script[data-google-gsi="1"]');
             if (existing) {
-                existing.addEventListener("load", renderGoogleButton, { once: true });
+                attachedScript = existing;
+                existing.addEventListener("load", onScriptLoad, { once: true });
             } else {
                 const script = document.createElement("script");
                 script.src = "https://accounts.google.com/gsi/client";
                 script.async = true;
                 script.defer = true;
                 script.dataset.googleGsi = "true";
-                script.onload = renderGoogleButton;
+                script.addEventListener("load", onScriptLoad, { once: true });
                 document.head.appendChild(script);
+                attachedScript = script;
             }
         }
 
         return () => {
             cancelled = true;
+            if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+            observer?.disconnect();
+            window.removeEventListener("resize", scheduleReRender);
+            attachedScript?.removeEventListener("load", onScriptLoad);
         };
     }, [authModalOpen, googleClientId, mode, applyAuthSession]);
 
@@ -157,6 +198,10 @@ export default function AuthModal() {
             setErrorMsg("Mật khẩu cần tối thiểu 6 ký tự.");
             return;
         }
+        if (password !== confirmPassword) {
+            setErrorMsg("Mật khẩu nhập lại không khớp.");
+            return;
+        }
 
         setSubmitting(true);
         try {
@@ -170,6 +215,7 @@ export default function AuthModal() {
                 applyAuthSession(res.token, res.player);
             }
             setPassword("");
+            setConfirmPassword("");
         } catch (err) {
             setErrorMsg(getApiErrorMessage(err, "Đăng ký thất bại. Vui lòng kiểm tra lại thông tin."));
         } finally {
@@ -199,6 +245,7 @@ export default function AuthModal() {
                         className={`kb-auth-tab${mode === "login" ? " is-active" : ""}`}
                         onClick={() => {
                             setMode("login");
+                            setConfirmPassword("");
                             setErrorMsg("");
                         }}
                     >
@@ -211,6 +258,7 @@ export default function AuthModal() {
                         className={`kb-auth-tab${mode === "register" ? " is-active" : ""}`}
                         onClick={() => {
                             setMode("register");
+                            setConfirmPassword("");
                             setErrorMsg("");
                         }}
                     >
@@ -319,6 +367,25 @@ export default function AuthModal() {
                             </button>
                         </div>
                     </div>
+
+                    {mode === "register" && (
+                        <div className="kb-auth-field">
+                            <label className="p-label" htmlFor="kb-auth-confirm-password">
+                                Nhập lại mật khẩu *
+                            </label>
+                            <input
+                                id="kb-auth-confirm-password"
+                                className="p-input"
+                                type={showPassword ? "text" : "password"}
+                                autoComplete="new-password"
+                                maxLength={72}
+                                placeholder="Nhập lại mật khẩu để xác nhận..."
+                                value={confirmPassword}
+                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                disabled={submitting}
+                            />
+                        </div>
+                    )}
 
                     {errorMsg && (
                         <div className="kb-inline-error" role="alert">

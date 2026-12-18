@@ -88,7 +88,10 @@ export default function GamePage() {
 
     const [myScore, setMyScore] = useState(0);
     const [playerList, setPlayerList] = useState<User[]>([]);
+    const [rosterHydrated, setRosterHydrated] = useState(false);
     const playerListRef = useRef<User[]>([]);
+    const [chatRateLimitNotice, setChatRateLimitNotice] = useState<string | null>(null);
+    const chatRateLimitTimerRef = useRef<number | null>(null);
     const [endGameRanked, setEndGameRanked] = useState<RankedUser[] | null>(null);
     const [wallet, setWallet] = useState<WalletState | null>(null);
     const [giftCatalog, setGiftCatalog] = useState<GiftCatalogResponse | null>(null);
@@ -132,6 +135,10 @@ export default function GamePage() {
             active = false;
             timers.forEach((id) => window.clearTimeout(id));
             timers.clear();
+            if (chatRateLimitTimerRef.current !== null) {
+                window.clearTimeout(chatRateLimitTimerRef.current);
+                chatRateLimitTimerRef.current = null;
+            }
         };
     }, []);
 
@@ -279,12 +286,15 @@ export default function GamePage() {
         setSessionToken("");
     }, []);
 
-    const navigateHome = useCallback((pendingRoomId?: string) => {
+    const navigateHome = useCallback((pendingRoomId?: string, errorMessage?: string) => {
         const cleanRoomId = typeof pendingRoomId === "string" ? pendingRoomId.trim() : "";
         const target = cleanRoomId
             ? `/?join=${encodeURIComponent(cleanRoomId)}`
             : "/";
-        navigate(target, { replace: true });
+        navigate(target, {
+            replace: true,
+            state: errorMessage ? { roomError: errorMessage } : undefined,
+        });
     }, [navigate]);
 
     const applySession = useCallback((data: JoinRoomResponse) => {
@@ -305,6 +315,7 @@ export default function GamePage() {
         if (Array.isArray(data.room.players) && data.room.players.length > 0) {
             setPlayerList(data.room.players);
             playerListRef.current = data.room.players;
+            setRosterHydrated(true);
             if (data.room.gameState === "END_GAME") {
                 setEndGameRanked(rankPlayers(data.room.players));
             } else if (data.room.gameState === "LOBBY") {
@@ -422,6 +433,8 @@ export default function GamePage() {
                 if (Array.isArray(message.content)) {
                     const users = message.content as User[];
                     setPlayerList(users);
+                    playerListRef.current = users;
+                    setRosterHydrated(true);
                     const self = users.find(u => u.userId === userId);
                     if (self) {
                         setMyScore(self.score);
@@ -537,8 +550,38 @@ export default function GamePage() {
                     giftTimersRef.current.set(eventId, timerId);
                 }
                 break;
+            case "ERROR": {
+                const payload = message.content;
+                const code =
+                    payload && typeof payload === "object" && "code" in payload
+                        ? String((payload as { code?: unknown }).code || "")
+                        : "";
+                const errText =
+                    payload && typeof payload === "object" && "message" in payload
+                        ? String((payload as { message?: unknown }).message || "").trim()
+                        : typeof payload === "string"
+                            ? payload.trim()
+                            : "";
+                const resolvedText =
+                    errText ||
+                    (code === "CHAT_RATE_LIMITED"
+                        ? "Bạn gửi tin hơi nhanh, chờ vài giây nhé!"
+                        : "Không thể thực hiện thao tác lúc này.");
+                showToast("error", resolvedText);
+                if (code === "CHAT_RATE_LIMITED") {
+                    setChatRateLimitNotice(resolvedText);
+                    if (chatRateLimitTimerRef.current !== null) {
+                        window.clearTimeout(chatRateLimitTimerRef.current);
+                    }
+                    chatRateLimitTimerRef.current = window.setTimeout(() => {
+                        setChatRateLimitNotice(null);
+                        chatRateLimitTimerRef.current = null;
+                    }, 3500);
+                }
+                break;
+            }
         }
-    }, [appendChatMessages, handleLobbyMessage, handleRemovedFromRoom, handleRtcSignal, handleScoreShowMessage, playSound, userId]);
+    }, [appendChatMessages, handleLobbyMessage, handleRemovedFromRoom, handleRtcSignal, handleScoreShowMessage, playSound, showToast, userId]);
 
     const socketHandlersRef = useRef({
         handleSocketMessage,
@@ -638,15 +681,19 @@ export default function GamePage() {
         };
     }, [canConnect, gameState, wsConnected, sessionToken, appendChatMessages]);
 
-    // KB-10 / A07: when a guest signs up or logs in while inside a room, immediately
-    // upgrade their existing room seat via /api/rooms/sync-identity (preserving score/host/ready).
+    // KB-10 / A07 / KB-P2-01: wait until the room snapshot has hydrated playerList before
+    // checking whether an identity upgrade is actually needed (only when a Guest upgrades
+    // to a logged-in account mid-room — never on normal logged-in room entry).
     useEffect(() => {
-        if (!player || !sessionToken || !userId || removedRef.current) {
+        if (!rosterHydrated || !player || !sessionToken || !userId || removedRef.current) {
             return;
         }
-        const currentSeat = playerListRef.current.find((u) => u.userId === userId);
+        const currentSeat = playerList.find((u) => u.userId === userId);
+        if (!currentSeat) {
+            return;
+        }
         const alreadySynced =
-            currentSeat && currentSeat.isGuest === false && currentSeat.accountId === player.id;
+            currentSeat.isGuest === false && currentSeat.accountId === player.id;
         if (alreadySynced) {
             syncedPlayerIdRef.current = player.id;
             return;
@@ -664,6 +711,7 @@ export default function GamePage() {
                 setUserName(res.user.userName);
                 if (Array.isArray(res.room.players) && res.room.players.length > 0) {
                     setPlayerList(res.room.players);
+                    playerListRef.current = res.room.players;
                 }
                 showToast("success", `Đã đồng bộ tài khoản ${res.user.userName} vào phòng!`);
             })
@@ -675,7 +723,7 @@ export default function GamePage() {
         return () => {
             active = false;
         };
-    }, [player, sessionToken, userId, showToast]);
+    }, [rosterHydrated, playerList, player, sessionToken, userId, showToast]);
 
     const handleLeaveRoom = useCallback(async () => {
         removedRef.current = true;
@@ -915,6 +963,7 @@ export default function GamePage() {
                             messages={messages}
                             onSend={handleSendMessage}
                             userId={userId}
+                            rateLimitNotice={chatRateLimitNotice}
                         />
                     }
                 />

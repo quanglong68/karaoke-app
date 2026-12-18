@@ -292,12 +292,15 @@ export function usePitchCapture({
             };
 
             recognition.onerror = (event) => {
-                console.error("Lỗi nhận diện lời:", event.error);
                 if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+                    console.warn("Quyền nhận diện lời bị từ chối:", event.error);
                     speechShouldRunRef.current = false;
                     setLyricsStatus("error");
                 } else if (event.error === "network") {
+                    console.warn("Lỗi mạng khi nhận diện lời:", event.error);
                     setLyricsStatus("error");
+                } else {
+                    console.warn("Lỗi nhận diện lời:", event.error);
                 }
             };
 

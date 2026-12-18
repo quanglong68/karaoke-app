@@ -11,12 +11,30 @@ const FOCUSABLE_SELECTOR = [
 ].join(", ");
 
 const modalStack: symbol[] = [];
+let savedBodyOverflow: string | null = null;
+let savedHtmlOverflow: string | null = null;
+let bodyScrollLocked = false;
 
 function syncRootInert(): void {
     if (typeof document === "undefined") return;
+    const active = modalStack.length > 0;
+
+    if (active && !bodyScrollLocked) {
+        savedBodyOverflow = document.body.style.overflow;
+        savedHtmlOverflow = document.documentElement.style.overflow;
+        document.body.style.overflow = "hidden";
+        document.documentElement.style.overflow = "hidden";
+        bodyScrollLocked = true;
+    } else if (!active && bodyScrollLocked) {
+        document.body.style.overflow = savedBodyOverflow ?? "";
+        document.documentElement.style.overflow = savedHtmlOverflow ?? "";
+        savedBodyOverflow = null;
+        savedHtmlOverflow = null;
+        bodyScrollLocked = false;
+    }
+
     const root = document.getElementById("root") as (HTMLElement & { inert?: boolean }) | null;
     if (!root) return;
-    const active = modalStack.length > 0;
     if ("inert" in root) {
         root.inert = active;
     }

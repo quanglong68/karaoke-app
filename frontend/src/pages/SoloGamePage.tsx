@@ -651,9 +651,13 @@ export default function SoloGamePage() {
         </StageFrame>
     );
 
-    const soloControls = (
+    const showListenControls = loadStatus === "ready" && Boolean(challenge) && Boolean(currentSong) && phase === "listen";
+    const showSingControls = loadStatus === "ready" && phase === "sing";
+    const showMicNoticeBar = Boolean(micNotice) && phase !== "final_summary";
+
+    const soloControls = (showListenControls || showSingControls || showMicNoticeBar) ? (
         <section className="game-controls" aria-label="Điều khiển phòng Solo">
-            {loadStatus === "ready" && challenge && currentSong && phase === "listen" && (
+            {showListenControls && (
                 <>
                     <span className="p-chip p-chip--rose">
                         <PixelIcon name="clock" size={14} />
@@ -665,19 +669,19 @@ export default function SoloGamePage() {
                     </button>
                 </>
             )}
-            {loadStatus === "ready" && phase === "sing" && (
+            {showSingControls && (
                 <span className={`p-chip ${hasMicPermission ? "p-chip--sage" : "p-chip--rose"}`}>
                     <PixelIcon name={hasMicPermission ? "mic" : "warning"} size={14} />
                     {hasMicPermission ? "Phòng Solo · Đang thu mic" : "Thiếu quyền Mic (nghe thử)"}
                 </span>
             )}
-            {micNotice && (
+            {showMicNoticeBar && (
                 <span className="p-tiny p-muted" role="status">
                     {micNotice}
                 </span>
             )}
         </section>
-    );
+    ) : null;
 
     const rightPanel = (
         <aside className="p-panel chat-panel kb-solo-right" aria-label="Danh sách bài hát Solo và tiêu chí chấm điểm AI">

@@ -26,7 +26,7 @@ public class ApiExceptionHandler {
             Map.entry("ROOM_PLAYING", "Phòng đang chơi."),
             Map.entry("NO_SONGS", "Chưa có bài hát nào trong hệ thống."),
             Map.entry("ROOM_NAME_INVALID", "Tên phòng không hợp lệ."),
-            Map.entry("USER_NAME_INVALID", "Tên người dùng không hợp lệ."),
+            Map.entry("USER_NAME_INVALID", "Tên người dùng không hợp lệ (1–32 ký tự)."),
             Map.entry("INVALID_ROOM_REQUEST", "Thông tin phòng không hợp lệ."),
             Map.entry("VIP_ROOM_ALREADY_ACTIVE", "Bạn đang có 1 phòng VIP hoạt động. Hãy quay lại hoặc đóng phòng cũ trước khi mở phòng mới."),
             Map.entry("SESSION_INVALID", "Phiên đăng nhập không hợp lệ hoặc đã hết hạn."),

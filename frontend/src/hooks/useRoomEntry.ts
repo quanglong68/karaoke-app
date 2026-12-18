@@ -10,6 +10,7 @@ const JOIN_ERROR_MESSAGES: Record<string, string> = {
     ROOM_NOT_FOUND: "Không tìm thấy phòng.",
     ROOM_FULL: "Phòng đã đầy.",
     ROOM_PLAYING: "Phòng đang chơi, bạn không thể vào lại lúc này.",
+    USER_NAME_INVALID: "Tên người dùng không hợp lệ (1–32 ký tự).",
     RATE_LIMITED: "Bạn thao tác quá nhanh, vui lòng thử lại sau.",
 };
 
@@ -19,7 +20,7 @@ interface UseRoomEntryOptions {
     onSessionCleared: () => void;
     onCanConnectChange: (canConnect: boolean) => void;
     showToast: (type: "success" | "error" | "info", text: string) => void;
-    onRedirectHome?: (pendingRoomId?: string) => void;
+    onRedirectHome?: (pendingRoomId?: string, errorMessage?: string) => void;
 }
 
 const defaultRedirectHome = (pendingRoomId?: string) => {
@@ -59,7 +60,7 @@ export function useRoomEntry({
             showToast("error", message);
             onSessionCleared();
             redirectTimer = window.setTimeout(() => {
-                onRedirectHome();
+                onRedirectHome(undefined, message);
             }, REDIRECT_DELAY_MS);
         };
 

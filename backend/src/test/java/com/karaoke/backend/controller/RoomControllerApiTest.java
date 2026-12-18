@@ -326,4 +326,40 @@ class RoomControllerApiTest {
         mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", guestToken));
         mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", hostToken));
     }
+
+    @Test
+    void createAndJoinAccept32CharDisplayNamesAndReject33Chars() throws Exception {
+        String name32 = "Nguyễn Hoàng Minh Quân Ca Sĩ VIP"; // exactly 32 chars
+        org.junit.jupiter.api.Assertions.assertEquals(32, name32.length());
+        String name33 = name32 + "!";
+
+        MvcResult createResult = mockMvc.perform(post("/api/rooms/create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomName\":\"Phòng 32 Ký Tự\",\"userName\":\"" + name32 + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.userName").value(name32))
+                .andReturn();
+
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsString());
+        String roomId = created.get("room").get("roomId").asText();
+        String hostToken = created.get("sessionToken").asText();
+
+        MvcResult joinResult = mockMvc.perform(post("/api/rooms/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":\"" + roomId + "\",\"userName\":\"" + name32 + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.userName").value(name32))
+                .andReturn();
+        String guestToken = objectMapper.readTree(joinResult.getResponse().getContentAsString())
+                .get("sessionToken").asText();
+
+        mockMvc.perform(post("/api/rooms/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":\"" + roomId + "\",\"userName\":\"" + name33 + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("USER_NAME_INVALID"));
+
+        mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", guestToken));
+        mockMvc.perform(post("/api/rooms/leave").header("X-Session-Token", hostToken));
+    }
 }

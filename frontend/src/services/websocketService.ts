@@ -29,6 +29,7 @@ const MAX_RECONNECT_DELAY = 30000;
 let stompClient: Stomp.Client | null = null;
 let subscription: Stomp.Subscription | null = null;
 let rtcSubscription: Stomp.Subscription | null = null;
+let errorSubscription: Stomp.Subscription | null = null;
 let reconnectTimer: number | null = null;
 let reconnectDelay = INITIAL_RECONNECT_DELAY;
 let manualClose = false;
@@ -93,6 +94,7 @@ const handleFrame = (payload: StompFrame) => {
 const handleConnectionLost = (reason: string) => {
     subscription = null;
     rtcSubscription = null;
+    errorSubscription = null;
     callbacks?.onDisconnected?.();
     if (manualClose) {
         return;
@@ -146,9 +148,9 @@ const openConnection = () => {
             }
             reconnectDelay = INITIAL_RECONNECT_DELAY;
             subscription = client.subscribe(`/topic/room/${currentRoomId}`, handleFrame);
-            // WebRTC signalling is addressed to one member, so it arrives on a
-            // per-user queue instead of the room-wide topic.
+            // WebRTC signalling and targeted error notices arrive on per-user queues.
             rtcSubscription = client.subscribe("/user/queue/rtc", handleFrame);
+            errorSubscription = client.subscribe("/user/queue/errors", handleFrame);
             callbacks?.onConnected?.();
             flushQueue();
         },
@@ -199,9 +201,11 @@ export const websocketService = {
         currentToken = "";
         const sub = subscription;
         const rtcSub = rtcSubscription;
+        const errSub = errorSubscription;
         const client = stompClient;
         subscription = null;
         rtcSubscription = null;
+        errorSubscription = null;
         stompClient = null;
         if (sub) {
             try {
@@ -215,6 +219,13 @@ export const websocketService = {
                 rtcSub.unsubscribe();
             } catch (error) {
                 console.debug("WebSocket RTC unsubscribe error", error);
+            }
+        }
+        if (errSub) {
+            try {
+                errSub.unsubscribe();
+            } catch (error) {
+                console.debug("WebSocket error-queue unsubscribe error", error);
             }
         }
         if (client) {

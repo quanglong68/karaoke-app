@@ -209,7 +209,7 @@ public class SoloChallengeService {
         if (request == null || request.playerName() == null || request.playerName().trim().isEmpty()) {
             throw AppException.badRequest("USER_NAME_INVALID");
         }
-        String cleanName = sanitizeText(request.playerName(), 24, "USER_NAME_INVALID");
+        String cleanName = sanitizeText(request.playerName(), 32, "USER_NAME_INVALID");
         String cleanSeed = (request.avatarSeed() != null && !request.avatarSeed().isBlank())
                 ? sanitizeText(request.avatarSeed(), 36, "USER_NAME_INVALID")
                 : cleanName;

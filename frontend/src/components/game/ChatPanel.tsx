@@ -13,12 +13,13 @@ interface ChatPanelProps {
     messages: ChatEntry[];
     onSend: (content: string) => void;
     userId: string;
+    rateLimitNotice?: string | null;
 }
 
 const BOTTOM_THRESHOLD_PX = 48;
 const SEND_DEDUP_MS = 350;
 
-function ChatPanel({ messages, onSend, userId }: ChatPanelProps) {
+function ChatPanel({ messages, onSend, userId, rateLimitNotice }: ChatPanelProps) {
     const [inputMessage, setInputMessage] = useState("");
     const [hasNewBelow, setHasNewBelow] = useState(false);
     const logRef = useRef<HTMLDivElement | null>(null);
@@ -123,6 +124,12 @@ function ChatPanel({ messages, onSend, userId }: ChatPanelProps) {
                     </button>
                 )}
             </div>
+            {rateLimitNotice && (
+                <div className="kb-chat-rate-notice" role="alert">
+                    <PixelIcon name="warning" size={14} />
+                    <span>{rateLimitNotice}</span>
+                </div>
+            )}
             <div className="chat-form">
                 <input
                     className="p-input"

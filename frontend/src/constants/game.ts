@@ -18,4 +18,4 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
 
 export const MAX_CHAT_LENGTH = 500;
 export const MAX_MESSAGES = 200;
-export const MAX_USER_NAME_LENGTH = 24;
+export const MAX_USER_NAME_LENGTH = 32;

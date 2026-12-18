@@ -90,6 +90,17 @@ const MAX_VOLUME_PERCENT = 300;
 const ICE_RESTART_DELAY_MS = 3000;
 const MAX_PEER_RECOVERY_ATTEMPTS = 2;
 
+function isExpectedMicDeniedError(err: unknown): boolean {
+    if (!err || typeof err !== "object") return false;
+    const name = "name" in err ? String((err as { name?: unknown }).name || "") : "";
+    const message = "message" in err ? String((err as { message?: unknown }).message || "") : "";
+    return (
+        name === "NotAllowedError" ||
+        name === "PermissionDeniedError" ||
+        /not-allowed|notallowederror|permission denied/i.test(message)
+    );
+}
+
 interface UseRoomVoiceOptions {
     userId: string;
     playerList: User[];
@@ -213,7 +224,11 @@ export function useRoomVoice({
             await ensureLocalStream();
             return true;
         } catch (err) {
-            console.error("Lỗi Mic:", err);
+            if (isExpectedMicDeniedError(err)) {
+                console.warn("Người dùng chưa cấp quyền Micro:", err);
+            } else {
+                console.error("Lỗi Mic:", err);
+            }
             if (showAlert) showToast("error", "Vui lòng cấp quyền Micro để dùng voice.");
             return false;
         }
@@ -569,7 +584,11 @@ export function useRoomVoice({
                 const stream = await ensureLocalStream();
                 if (!stream) return;
             } catch (err) {
-                console.error("Lỗi Mic:", err);
+                if (isExpectedMicDeniedError(err)) {
+                    console.warn("Người dùng chưa cấp quyền Micro:", err);
+                } else {
+                    console.error("Lỗi Mic:", err);
+                }
                 showToast("error", "Không thể truy cập Micro. Vui lòng kiểm tra thiết bị.");
                 return;
             }

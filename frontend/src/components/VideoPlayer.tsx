@@ -26,7 +26,9 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
     const preloadRef = useRef<HTMLVideoElement>(null);
     const localAnchorRef = useRef<number>(Date.now());
     const baseStartSecondsRef = useRef<number>(0);
+    const userUnlockedRef = useRef<boolean>(false);
     const [needsUserGesture, setNeedsUserGesture] = useState(false);
+    const [isBuffering, setIsBuffering] = useState(false);
     const [segmentExpired, setSegmentExpired] = useState(false);
     const resolvedVideoUrl = videoUrl || "";
     const resolvedNextVideoUrl = nextVideoUrl || "";
@@ -77,7 +79,9 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
         const video = videoRef.current;
         if (!video) return;
 
+        userUnlockedRef.current = false;
         setNeedsUserGesture(false);
+        setIsBuffering(false);
         setSegmentExpired(false);
 
         if (!isPlaying || !resolvedVideoUrl) {
@@ -94,25 +98,61 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
         const expectedTime = () => clampToDuration(video, computeRawExpectedTime());
 
         let cancelled = false;
+        const handlePlaying = () => {
+            if (cancelled) return;
+            userUnlockedRef.current = true;
+            setNeedsUserGesture(false);
+            setIsBuffering(false);
+            setSegmentExpired(false);
+        };
+        const handleCanPlay = () => {
+            if (cancelled) return;
+            if (userUnlockedRef.current || !video.paused) {
+                setIsBuffering(false);
+            }
+        };
+        const handleWaiting = () => {
+            if (cancelled) return;
+            if (userUnlockedRef.current || !video.paused) {
+                setIsBuffering(true);
+            }
+        };
+
+        video.addEventListener("playing", handlePlaying);
+        video.addEventListener("canplay", handleCanPlay);
+        video.addEventListener("canplaythrough", handleCanPlay);
+        video.addEventListener("waiting", handleWaiting);
+        video.addEventListener("seeking", handleWaiting);
+
         const playWithGestureFallback = () => {
             if (cancelled) return;
             const rawTarget = computeRawExpectedTime();
             if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
                 video.pause();
                 setNeedsUserGesture(false);
+                setIsBuffering(false);
                 setSegmentExpired(true);
                 return;
             }
             video.play()
                 .then(() => {
                     if (!cancelled) {
+                        userUnlockedRef.current = true;
                         setNeedsUserGesture(false);
                         setSegmentExpired(false);
+                        if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+                            setIsBuffering(false);
+                        }
                     }
                 })
                 .catch(error => {
                     if (cancelled) return;
+                    const errName = error instanceof Error ? error.name : "";
+                    if (errName === "AbortError" && userUnlockedRef.current) {
+                        return;
+                    }
                     console.warn("Trình duyệt chặn autoplay, cần người dùng chạm để phát:", error);
+                    setIsBuffering(false);
                     setNeedsUserGesture(true);
                 });
         };
@@ -122,6 +162,7 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
             if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
                 video.pause();
                 setNeedsUserGesture(false);
+                setIsBuffering(false);
                 setSegmentExpired(true);
                 return;
             }
@@ -149,7 +190,14 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
             if (cancelled) return;
             const rawTarget = computeRawExpectedTime();
             if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
+                setIsBuffering(false);
                 setSegmentExpired(true);
+                return;
+            }
+            if (userUnlockedRef.current) {
+                if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+                    setIsBuffering(true);
+                }
                 return;
             }
             if (video.paused || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
@@ -163,12 +211,20 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
             if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
                 if (!video.paused) video.pause();
                 setNeedsUserGesture(false);
+                setIsBuffering(false);
                 setSegmentExpired(true);
                 return;
             }
             if (video.paused) {
-                if (started) setNeedsUserGesture(true);
+                if (started && !userUnlockedRef.current) setNeedsUserGesture(true);
                 return;
+            }
+            if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+                if (userUnlockedRef.current) {
+                    setIsBuffering(true);
+                }
+            } else {
+                setIsBuffering(false);
             }
             if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
             const drift = video.currentTime - expectedTime();
@@ -188,6 +244,11 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
         return () => {
             cancelled = true;
             clearTimeout(autoplayWatchdog);
+            video.removeEventListener("playing", handlePlaying);
+            video.removeEventListener("canplay", handleCanPlay);
+            video.removeEventListener("canplaythrough", handleCanPlay);
+            video.removeEventListener("waiting", handleWaiting);
+            video.removeEventListener("seeking", handleWaiting);
             video.removeEventListener("loadeddata", triggerStart);
             video.removeEventListener("canplay", triggerStart);
             video.playbackRate = 1;
@@ -198,11 +259,16 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
     const handleResumePlayback = () => {
         const video = videoRef.current;
         if (!video) return;
+        // Record trusted user gesture immediately and dismiss the tap prompt;
+        // if the seek needs range buffering (readyState < 3), show a non-blocking spinner instead.
+        userUnlockedRef.current = true;
+        setNeedsUserGesture(false);
         const seekAndPlay = () => {
             const rawTarget = computeRawExpectedTime();
             if (Number.isFinite(video.duration) && video.duration > 0 && rawTarget >= video.duration - 0.15) {
                 video.pause();
                 setNeedsUserGesture(false);
+                setIsBuffering(false);
                 setSegmentExpired(true);
                 return;
             }
@@ -211,18 +277,31 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
             } catch {
                 // Seek will be reconciled on next sync tick once metadata settles.
             }
+            if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+                setIsBuffering(true);
+            }
             video.play()
                 .then(() => {
                     setNeedsUserGesture(false);
                     setSegmentExpired(false);
+                    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+                        setIsBuffering(false);
+                    }
                 })
-                .catch(() => {
-                    setNeedsUserGesture(true);
+                .catch((error) => {
+                    const errName = error instanceof Error ? error.name : "";
+                    if (errName === "NotAllowedError") {
+                        userUnlockedRef.current = false;
+                        setIsBuffering(false);
+                        setNeedsUserGesture(true);
+                    }
                 });
         };
         if (video.readyState < HTMLMediaElement.HAVE_METADATA) {
+            setIsBuffering(true);
             video.load();
             video.addEventListener("loadedmetadata", seekAndPlay, { once: true });
+            return;
         }
         seekAndPlay();
     };
@@ -280,6 +359,14 @@ export default function VideoPlayer({ videoUrl, nextVideoUrl, startSeconds, isPl
                         <PixelIcon name="play" size={18} />
                         Chạm để nghe tiếp
                     </button>
+                </div>
+            )}
+            {isPlaying && !segmentExpired && !needsUserGesture && isBuffering && (
+                <div className="kb-video-buffering-overlay" role="status" aria-live="polite">
+                    <div className="kb-video-buffering-pill">
+                        <span className="kb-video-spinner" aria-hidden="true" />
+                        <span>Đang tải đoạn nhạc...</span>
+                    </div>
                 </div>
             )}
         </div>

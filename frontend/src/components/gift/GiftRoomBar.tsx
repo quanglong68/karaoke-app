@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { giftService } from "../../services/giftService";
 import { getApiErrorCode } from "../../services/apiError";
 import type {
@@ -40,6 +40,48 @@ export default function GiftRoomBar({
     const isGuestLocked = Boolean(auth && !auth.player);
     const [selectedTargetId, setSelectedTargetId] = useState<string>("AUTO");
     const [sendingGiftId, setSendingGiftId] = useState<string | null>(null);
+    const stripRef = useRef<HTMLDivElement | null>(null);
+    const [canScrollLeft, setCanScrollLeft] = useState(false);
+    const [canScrollRight, setCanScrollRight] = useState(false);
+
+    const updateStripScrollState = useCallback(() => {
+        const el = stripRef.current;
+        if (!el) return;
+        setCanScrollLeft(el.scrollLeft > 4);
+        setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    }, []);
+
+    const giftsCount = catalog?.gifts?.length ?? 0;
+
+    useEffect(() => {
+        if (isGuestLocked) return;
+        updateStripScrollState();
+        const el = stripRef.current;
+        if (!el) return;
+        const onResize = () => updateStripScrollState();
+        window.addEventListener("resize", onResize);
+        let observer: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== "undefined") {
+            observer = new ResizeObserver(() => updateStripScrollState());
+            observer.observe(el);
+        }
+        return () => {
+            window.removeEventListener("resize", onResize);
+            observer?.disconnect();
+        };
+    }, [isGuestLocked, giftsCount, updateStripScrollState]);
+
+    const scrollGiftStrip = (direction: -1 | 1) => {
+        const el = stripRef.current;
+        if (!el) return;
+        const step = Math.max(180, Math.round(el.clientWidth * 0.65));
+        if (typeof el.scrollBy === "function") {
+            el.scrollBy({ left: direction * step, behavior: "smooth" });
+        } else {
+            el.scrollLeft += direction * step;
+        }
+        window.setTimeout(updateStripScrollState, 180);
+    };
 
     if (isGuestLocked) {
         return (
@@ -180,41 +222,71 @@ export default function GiftRoomBar({
                 </div>
             </div>
 
-            <div className="kb-gift-strip" role="group" aria-label="Danh sách quà tặng nhanh">
-                {gifts.map((gift) => {
-                    const owned = wallet?.inventory[gift.id] ?? 0;
-                    const isSending = sendingGiftId === gift.id;
-                    const tierClass =
-                        gift.tier === "PREMIUM"
-                            ? " kb-gift-btn--premium"
-                            : gift.tier === "VIP"
-                                ? " kb-gift-btn--vip"
-                                : "";
-                    return (
-                        <button
-                            key={gift.id}
-                            type="button"
-                            className={`kb-gift-btn${tierClass}`}
-                            disabled={!wallet || isSending}
-                            title={`${gift.name} — ${gift.description}`}
-                            onClick={() => void handleSendGift(gift)}
-                        >
-                            <span className="kb-gift-btn__emoji" aria-hidden="true">
-                                {gift.emoji}
-                            </span>
-                            <span className="kb-gift-btn__name">{gift.name}</span>
-                            {owned > 0 ? (
-                                <span className="kb-gift-btn__badge kb-gift-btn__badge--free">
-                                    x{owned} FREE
+            <div
+                className={`kb-gift-strip-shell${canScrollLeft ? " has-left-fade" : ""}${canScrollRight ? " has-right-fade" : ""}`}
+            >
+                {canScrollLeft && (
+                    <button
+                        type="button"
+                        className="kb-gift-scroll-btn kb-gift-scroll-btn--left"
+                        aria-label="Xem quà phía trước"
+                        onClick={() => scrollGiftStrip(-1)}
+                    >
+                        ‹
+                    </button>
+                )}
+                <div
+                    ref={stripRef}
+                    className="kb-gift-strip"
+                    role="group"
+                    aria-label="Danh sách quà tặng nhanh"
+                    onScroll={updateStripScrollState}
+                >
+                    {gifts.map((gift) => {
+                        const owned = wallet?.inventory[gift.id] ?? 0;
+                        const isSending = sendingGiftId === gift.id;
+                        const tierClass =
+                            gift.tier === "PREMIUM"
+                                ? " kb-gift-btn--premium"
+                                : gift.tier === "VIP"
+                                    ? " kb-gift-btn--vip"
+                                    : "";
+                        return (
+                            <button
+                                key={gift.id}
+                                type="button"
+                                className={`kb-gift-btn${tierClass}`}
+                                disabled={!wallet || isSending}
+                                title={`${gift.name} — ${gift.description}`}
+                                onClick={() => void handleSendGift(gift)}
+                            >
+                                <span className="kb-gift-btn__emoji" aria-hidden="true">
+                                    {gift.emoji}
                                 </span>
-                            ) : (
-                                <span className="kb-gift-btn__badge kb-gift-btn__badge--coin">
-                                    🪙 {gift.coinPrice}
-                                </span>
-                            )}
-                        </button>
-                    );
-                })}
+                                <span className="kb-gift-btn__name">{gift.name}</span>
+                                {owned > 0 ? (
+                                    <span className="kb-gift-btn__badge kb-gift-btn__badge--free">
+                                        x{owned} FREE
+                                    </span>
+                                ) : (
+                                    <span className="kb-gift-btn__badge kb-gift-btn__badge--coin">
+                                        🪙 {gift.coinPrice}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
+                {canScrollRight && (
+                    <button
+                        type="button"
+                        className="kb-gift-scroll-btn kb-gift-scroll-btn--right"
+                        aria-label="Xem thêm quà tặng"
+                        onClick={() => scrollGiftStrip(1)}
+                    >
+                        ›
+                    </button>
+                )}
             </div>
         </section>
     );

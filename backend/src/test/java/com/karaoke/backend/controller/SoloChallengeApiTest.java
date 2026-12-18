@@ -121,4 +121,30 @@ class SoloChallengeApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lyricsUnavailable").value(true));
     }
+
+    @Test
+    void finishAccepts32CharDisplayName() throws Exception {
+        String name32 = "Nguyễn Hoàng Minh Quân Ca Sĩ VIP";
+        MvcResult dailyResult = mockMvc.perform(get("/api/solo/daily"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String firstSongId = objectMapper.readTree(dailyResult.getResponse().getContentAsString())
+                .get("songs").get(0).get("id").asText();
+
+        MvcResult evalResult = mockMvc.perform(post("/api/solo/evaluate/" + firstSongId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userLyrics\":\"la la\",\"pitchContour\":[220.0,240.0,260.0]}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode evalJson = objectMapper.readTree(evalResult.getResponse().getContentAsString());
+        double finalScore = evalJson.get("finalScore").asDouble();
+        String proofToken = evalJson.get("proofToken").asText();
+
+        mockMvc.perform(post("/api/solo/finish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"playerName\":\"" + name32 + "\",\"avatarSeed\":\"seed32\",\"songScores\":[{\"songId\":\""
+                                + firstSongId + "\",\"score\":" + finalScore + ",\"proofToken\":\"" + proofToken + "\"}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rank").isNumber());
+    }
 }

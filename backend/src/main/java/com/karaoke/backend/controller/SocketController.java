@@ -19,6 +19,7 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -58,6 +59,19 @@ public class SocketController {
             return;
         }
         if (!rateLimitService.allow("chat:" + presence.getUserId(), CHAT_LIMIT, WINDOW_MILLIS)) {
+            messagingTemplate.convertAndSendToUser(
+                    presence.getUserId(),
+                    "/queue/errors",
+                    new SocketMessage(
+                            MessageType.ERROR,
+                            Map.of(
+                                    "code", "CHAT_RATE_LIMITED",
+                                    "message", "Bạn gửi tin hơi nhanh, chờ vài giây nhé!"),
+                            "system",
+                            "Hệ thống",
+                            presence.getRoomId(),
+                            UUID.randomUUID().toString(),
+                            System.currentTimeMillis()));
             return;
         }
         String content = sanitizeChat(message == null ? null : message.getContent());

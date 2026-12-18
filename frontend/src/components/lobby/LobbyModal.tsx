@@ -1,4 +1,5 @@
 import type { RoomSummary } from "../../types/room";
+import { MAX_USER_NAME_LENGTH } from "../../constants/game";
 import Mascot from "../ui/Mascot";
 import Modal from "../ui/Modal";
 import PixelIcon from "../ui/PixelIcon";
@@ -80,8 +81,8 @@ export default function LobbyModal({
             >
                 <p className="p-muted">
                     {pendingJoinRoomId
-                        ? `Nhập tên hiển thị để vào ngay phòng #${pendingJoinRoomId}. Tối đa 24 ký tự.`
-                        : "Tên này sẽ hiện trên bảng xếp hạng và trong khung chat. Tối đa 24 ký tự."}
+                        ? `Nhập tên hiển thị để vào ngay phòng #${pendingJoinRoomId}. Tối đa ${MAX_USER_NAME_LENGTH} ký tự.`
+                        : `Tên này sẽ hiện trên bảng xếp hạng và trong khung chat. Tối đa ${MAX_USER_NAME_LENGTH} ký tự.`}
                 </p>
                 <div className="p-field">
                     <label className="p-label" htmlFor="lobby-display-name">
@@ -92,7 +93,7 @@ export default function LobbyModal({
                         id="lobby-display-name"
                         className="p-input"
                         value={pendingName}
-                        maxLength={24}
+                        maxLength={MAX_USER_NAME_LENGTH}
                         onChange={(e) => onPendingNameChange(e.target.value)}
                         onKeyDown={(e) => {
                             if (e.key === "Enter") {

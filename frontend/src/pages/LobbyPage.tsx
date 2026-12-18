@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { MAX_USER_NAME_LENGTH } from "../constants/game";
 import { getApiErrorCode, getApiErrorMessage, roomService } from "../services/roomService";
 import type { RoomSummary, GiftCatalogResponse, WalletState } from "../types/room";
 import { giftService } from "../services/giftService";
@@ -62,7 +63,18 @@ export default function LobbyPage() {
         return resolved;
     });
     const navigatingToInviteRef = useRef(false);
+    const consumedRoomErrorRef = useRef<string | null>(null);
+    const location = useLocation();
     const navigate = useNavigate();
+
+    useEffect(() => {
+        const state = location.state as { roomError?: string } | null;
+        const roomError = state?.roomError?.trim();
+        if (!roomError || consumedRoomErrorRef.current === roomError) return;
+        consumedRoomErrorRef.current = roomError;
+        showToast("error", roomError);
+        navigate(location.pathname + location.search, { replace: true, state: null });
+    }, [location.pathname, location.search, location.state, navigate, showToast]);
 
     useEffect(() => {
         if (!joinQuery || navigatingToInviteRef.current) return;
@@ -272,8 +284,8 @@ export default function LobbyPage() {
             showToast("error", "Tên không được để trống.");
             return;
         }
-        if (trimmed.length > 24) {
-            showToast("error", "Tên tối đa 24 ký tự.");
+        if (trimmed.length > MAX_USER_NAME_LENGTH) {
+            showToast("error", `Tên tối đa ${MAX_USER_NAME_LENGTH} ký tự.`);
             return;
         }
         storage.setUserName(trimmed);

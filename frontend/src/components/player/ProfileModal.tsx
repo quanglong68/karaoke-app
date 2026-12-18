@@ -25,17 +25,20 @@ export default function ProfileModal() {
     const [showPwdBox, setShowPwdBox] = useState(false);
     const [currentPassword, setCurrentPassword] = useState("");
     const [newPassword, setNewPassword] = useState("");
+    const [confirmNewPassword, setConfirmNewPassword] = useState("");
     const [showPwdText, setShowPwdText] = useState(false);
     const [savingPwd, setSavingPwd] = useState(false);
     const [copiedTag, setCopiedTag] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [curPwdError, setCurPwdError] = useState<string | null>(null);
     const [newPwdError, setNewPwdError] = useState<string | null>(null);
+    const [confirmPwdError, setConfirmPwdError] = useState<string | null>(null);
     const [pwdSubmitError, setPwdSubmitError] = useState<string | null>(null);
     const [successPopup, setSuccessPopup] = useState<{ title: string; message: string } | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const curPwdInputRef = useRef<HTMLInputElement | null>(null);
     const newPwdInputRef = useRef<HTMLInputElement | null>(null);
+    const confirmPwdInputRef = useRef<HTMLInputElement | null>(null);
 
     const playerId = player?.id ?? null;
 
@@ -46,11 +49,13 @@ export default function ProfileModal() {
             setErrorMsg(null);
             setCurPwdError(null);
             setNewPwdError(null);
+            setConfirmPwdError(null);
             setPwdSubmitError(null);
             setSuccessPopup(null);
             setShowPwdBox(false);
             setCurrentPassword("");
             setNewPassword("");
+            setConfirmNewPassword("");
         }
         // Only reset form + popups when the modal opens or active account switches,
         // NOT on every profile/avatar save that updates the player object.
@@ -147,6 +152,7 @@ export default function ProfileModal() {
         setErrorMsg(null);
         setCurPwdError(null);
         setNewPwdError(null);
+        setConfirmPwdError(null);
         setPwdSubmitError(null);
 
         if (player.hasPassword && !currentPassword) {
@@ -159,6 +165,11 @@ export default function ProfileModal() {
             focusInvalidField(newPwdInputRef.current);
             return;
         }
+        if (newPassword !== confirmNewPassword) {
+            setConfirmPwdError("Mật khẩu nhập lại không khớp.");
+            focusInvalidField(confirmPwdInputRef.current);
+            return;
+        }
         setSavingPwd(true);
         try {
             const res = await playerAuthService.changePassword({
@@ -168,6 +179,7 @@ export default function ProfileModal() {
             storage.setPlayerToken(res.token);
             setCurrentPassword("");
             setNewPassword("");
+            setConfirmNewPassword("");
             setShowPwdBox(false);
             setSuccessPopup({
                 title: "Đổi mật khẩu thành công!",
@@ -427,6 +439,30 @@ export default function ProfileModal() {
                                 {newPwdError && (
                                     <p id="kb-new-pwd-err" className="kb-inline-error" role="alert">
                                         {newPwdError}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="kb-auth-field">
+                                <label className="p-label" htmlFor="kb-confirm-new-pwd">Nhập lại mật khẩu mới</label>
+                                <input
+                                    ref={confirmPwdInputRef}
+                                    id="kb-confirm-new-pwd"
+                                    className="p-input"
+                                    type={showPwdText ? "text" : "password"}
+                                    autoComplete="new-password"
+                                    value={confirmNewPassword}
+                                    onChange={(e) => {
+                                        setConfirmNewPassword(e.target.value);
+                                        if (confirmPwdError) setConfirmPwdError(null);
+                                        if (pwdSubmitError) setPwdSubmitError(null);
+                                    }}
+                                    aria-invalid={Boolean(confirmPwdError)}
+                                    aria-describedby={confirmPwdError ? "kb-confirm-new-pwd-err" : undefined}
+                                    disabled={savingPwd}
+                                />
+                                {confirmPwdError && (
+                                    <p id="kb-confirm-new-pwd-err" className="kb-inline-error" role="alert">
+                                        {confirmPwdError}
                                     </p>
                                 )}
                             </div>

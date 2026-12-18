@@ -217,15 +217,22 @@ describe("Player Account, Avatar & 2-Way Guest Friend Lock UI", () => {
         const presetBtn = screen.getByRole("button", { name: /Sao Mic Vàng/i });
         expect(presetBtn).toHaveAttribute("aria-pressed", "true");
 
-        // Password change inline validation marks invalid field & uses plain Vietnamese (KB-11)
+        // Password change inline validation marks invalid field & uses plain Vietnamese (KB-11, KB-P3-01)
         fireEvent.click(screen.getByRole("button", { name: /Đổi mật khẩu/i }));
         fireEvent.change(screen.getByLabelText("Mật khẩu hiện tại"), { target: { value: "oldpass1" } });
-        fireEvent.change(screen.getByLabelText(/Mật khẩu mới/i), { target: { value: "123" } });
+        fireEvent.change(screen.getByLabelText(/^Mật khẩu mới/i), { target: { value: "123" } });
         fireEvent.click(screen.getByRole("button", { name: "Cập nhật mật khẩu" }));
         expect(screen.getByText(/tối thiểu 6 ký tự/i)).toBeInTheDocument();
-        expect(screen.getByLabelText(/Mật khẩu mới/i)).toHaveAttribute("aria-invalid", "true");
+        expect(screen.getByLabelText(/^Mật khẩu mới/i)).toHaveAttribute("aria-invalid", "true");
 
-        fireEvent.change(screen.getByLabelText(/Mật khẩu mới/i), { target: { value: "newpass123" } });
+        // Confirm password mismatch validation (KB-P3-01)
+        fireEvent.change(screen.getByLabelText(/^Mật khẩu mới/i), { target: { value: "newpass123" } });
+        fireEvent.change(screen.getByLabelText(/Nhập lại mật khẩu mới/i), { target: { value: "different123" } });
+        fireEvent.click(screen.getByRole("button", { name: "Cập nhật mật khẩu" }));
+        expect(screen.getByText(/không khớp/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/Nhập lại mật khẩu mới/i)).toHaveAttribute("aria-invalid", "true");
+
+        fireEvent.change(screen.getByLabelText(/Nhập lại mật khẩu mới/i), { target: { value: "newpass123" } });
         fireEvent.click(screen.getByRole("button", { name: "Cập nhật mật khẩu" }));
 
         await waitFor(() => expect(screen.getByText("Đổi mật khẩu thành công!")).toBeInTheDocument());
