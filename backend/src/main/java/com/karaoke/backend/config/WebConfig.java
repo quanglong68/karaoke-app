@@ -53,5 +53,10 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("Content-Type", "Authorization")
                 .allowCredentials(false);
+        registry.addMapping("/api/telemetry/**")
+                .allowedOriginPatterns(allowedOrigins)
+                .allowedMethods("POST", "OPTIONS")
+                .allowedHeaders("Content-Type", "Authorization", "X-Session-Token")
+                .allowCredentials(false);
     }
 }

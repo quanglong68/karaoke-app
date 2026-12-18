@@ -1,4 +1,5 @@
 import type { AxiosInstance } from "axios";
+import { reportKaraokeApiServerError } from "./errorMonitor";
 
 const SLEEP_EVENT = "karaoke:server-sleep";
 
@@ -28,8 +29,21 @@ export function attachSleepDetection(client: AxiosInstance): AxiosInstance {
             return response;
         },
         (error: unknown) => {
-            const axiosLike = error as { isAxiosError?: boolean; response?: { status?: number } } | null;
+            const axiosLike = error as {
+                isAxiosError?: boolean;
+                config?: { method?: string; url?: string };
+                response?: { status?: number; data?: { errorId?: string; message?: string } };
+            } | null;
             const status = axiosLike?.response?.status;
+            if (typeof status === "number" && status >= 500) {
+                reportKaraokeApiServerError(
+                    status,
+                    axiosLike?.config?.method,
+                    axiosLike?.config?.url,
+                    axiosLike?.response?.data?.errorId,
+                    axiosLike?.response?.data?.message,
+                );
+            }
             const isSleeping =
                 Boolean(axiosLike?.isAxiosError) &&
                 (!axiosLike?.response || status === 502 || status === 503 || status === 504);

@@ -48,6 +48,46 @@ export interface PerformanceTestResult {
     capturedLyrics: string;
 }
 
+export type RuntimeErrorStatus = "OPEN" | "RESOLVED" | "IGNORED";
+
+export interface RuntimeErrorLogItem {
+    id: number;
+    fingerprint: string;
+    source: string;
+    severity: string;
+    errorId: string | null;
+    httpStatus: number | null;
+    httpMethod: string | null;
+    path: string | null;
+    errorType: string | null;
+    message: string | null;
+    stackTrace: string | null;
+    userLabel: string | null;
+    userAgent: string | null;
+    clientIp: string | null;
+    occurrenceCount: number;
+    status: RuntimeErrorStatus;
+    resolvedBy: string | null;
+    resolvedAt: string | null;
+    resolutionNote: string | null;
+    firstSeenAt: string;
+    lastSeenAt: string;
+}
+
+export interface RuntimeErrorLogPage {
+    content: RuntimeErrorLogItem[];
+    totalElements: number;
+    totalPages: number;
+    number: number;
+}
+
+export interface RuntimeErrorSummary {
+    openCount: number;
+    openBackend500: number;
+    openFrontend: number;
+    last24hCount: number;
+}
+
 export interface AdminSongPage {
     items: AdminSongSummary[];
     page: number;
@@ -428,6 +468,37 @@ export const adminService = {
             `/api/admin/song-drafts/${encodeURIComponent(draftId)}/test-score`,
             payload,
         );
+        return response.data;
+    },
+    listErrorLogs: async (params: {
+        status?: RuntimeErrorStatus | "ALL";
+        source?: string;
+        q?: string;
+        page?: number;
+        size?: number;
+    }): Promise<RuntimeErrorLogPage> => {
+        const response = await API.get<RuntimeErrorLogPage>("/api/admin/error-logs", { params });
+        return response.data;
+    },
+    getErrorLogSummary: async (): Promise<RuntimeErrorSummary> => {
+        const response = await API.get<RuntimeErrorSummary>("/api/admin/error-logs/summary");
+        return response.data;
+    },
+    updateErrorLogStatus: async (
+        id: number,
+        status: RuntimeErrorStatus,
+        resolutionNote?: string,
+    ): Promise<RuntimeErrorLogItem> => {
+        const response = await API.put<RuntimeErrorLogItem>(`/api/admin/error-logs/${id}/status`, {
+            status,
+            resolutionNote,
+        });
+        return response.data;
+    },
+    resolveAllErrorLogs: async (resolutionNote?: string): Promise<{ resolvedCount: number }> => {
+        const response = await API.post<{ resolvedCount: number }>("/api/admin/error-logs/resolve-all", {
+            resolutionNote,
+        });
         return response.data;
     },
 };

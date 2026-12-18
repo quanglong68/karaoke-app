@@ -126,6 +126,7 @@ public class SecurityConfig {
                                 "/api/auth/**",
                                 "/api/players/**",
                                 "/api/friends/**",
+                                "/api/telemetry/**",
                                 "/ws-karaoke/**",
                                 "/error").permitAll()
                         .anyRequest().denyAll());

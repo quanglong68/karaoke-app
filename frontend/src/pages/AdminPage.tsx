@@ -5,17 +5,19 @@ import AdminSongLibrary from "../components/admin/AdminSongLibrary";
 import AdminUploadPanel from "../components/admin/AdminUploadPanel";
 import AdminGameConfigPanel from "../components/admin/AdminGameConfigPanel";
 import AdminAiConfigPanel from "../components/admin/AdminAiConfigPanel";
+import AdminErrorLogPanel from "../components/admin/AdminErrorLogPanel";
 import AdminPasswordModal from "../components/admin/AdminPasswordModal";
 import { adminService, type AdminMe } from "../services/adminService";
 import { storage } from "../utils/storage";
 
-type AdminTab = "upload" | "library" | "config" | "ai";
+type AdminTab = "upload" | "library" | "config" | "ai" | "errors";
 
 const TAB_META: Record<AdminTab, { windowTitle: string; heading: string; icon: PixelIconName }> = {
     upload: { windowTitle: "music-upload.exe", heading: "Thêm bài hát", icon: "upload" },
     library: { windowTitle: "song-library.exe", heading: "Thư viện bài hát", icon: "music" },
     config: { windowTitle: "game-config.exe", heading: "Cấu hình game", icon: "gear" },
     ai: { windowTitle: "gemini-keys.exe", heading: "Cấu hình Gemini", icon: "key" },
+    errors: { windowTitle: "error-alerts.exe", heading: "Cảnh báo lỗi", icon: "warning" },
 };
 
 const AdminPage: React.FC = () => {
@@ -23,6 +25,7 @@ const AdminPage: React.FC = () => {
     const [session, setSession] = useState<AdminMe | null>(null);
     const [tab, setTab] = useState<AdminTab>("upload");
     const [showPasswordModal, setShowPasswordModal] = useState(false);
+    const [openErrorCount, setOpenErrorCount] = useState(0);
 
     const navigate = useNavigate();
 
@@ -39,6 +42,13 @@ const AdminPage: React.FC = () => {
                 if (!cancelled) {
                     storage.setAdminSessionHint(true);
                     setSession(me);
+                    adminService.getErrorLogSummary()
+                        .then(sum => {
+                            if (!cancelled && typeof sum?.openCount === "number") {
+                                setOpenErrorCount(sum.openCount);
+                            }
+                        })
+                        .catch(() => undefined);
                 }
             })
             .catch(() => {
@@ -174,6 +184,23 @@ const AdminPage: React.FC = () => {
                             <PixelIcon name="key" size={15} />
                             Cấu hình Gemini
                         </button>
+                        <button
+                            id="admin-tab-errors"
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === "errors"}
+                            aria-controls="admin-tabpanel"
+                            className={`admin-tab${tab === "errors" ? " admin-tab--active" : ""}`}
+                            onClick={() => setTab("errors")}
+                        >
+                            <PixelIcon name="warning" size={15} />
+                            Cảnh báo lỗi
+                            {openErrorCount > 0 && (
+                                <span className="kb-err-tab-badge">
+                                    {openErrorCount > 99 ? "99+" : openErrorCount}
+                                </span>
+                            )}
+                        </button>
                     </nav>
 
                     <div
@@ -191,6 +218,12 @@ const AdminPage: React.FC = () => {
                         {tab === "library" && <AdminSongLibrary onUnauthorized={handleUnauthorized} />}
                         {tab === "config" && <AdminGameConfigPanel onUnauthorized={handleUnauthorized} />}
                         {tab === "ai" && <AdminAiConfigPanel onUnauthorized={handleUnauthorized} />}
+                        {tab === "errors" && (
+                            <AdminErrorLogPanel
+                                onUnauthorized={handleUnauthorized}
+                                onSummaryUpdated={setOpenErrorCount}
+                            />
+                        )}
                     </div>
                 </div>
             </div>

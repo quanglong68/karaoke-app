@@ -1,5 +1,6 @@
 import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
+import { reportKaraokeClientError } from "../services/errorMonitor";
 
 interface ErrorBoundaryProps {
     children: ReactNode;
@@ -18,6 +19,12 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
 
     componentDidCatch(error: Error, info: ErrorInfo): void {
         console.error("Unhandled UI error", error, info.componentStack);
+        reportKaraokeClientError({
+            source: "FRONTEND_BOUNDARY",
+            errorType: error?.name || "ErrorBoundary",
+            message: error?.message || "Unhandled React UI error",
+            stackTrace: `${error?.stack || ""}\n\nComponentStack:\n${info?.componentStack || ""}`,
+        });
     }
 
     render(): ReactNode {

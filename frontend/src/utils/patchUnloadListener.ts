@@ -15,6 +15,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
             listener: EventListenerOrEventListenerObject | null,
             options?: boolean | AddEventListenerOptions,
         ) {
+            if (!listener) return;
             return originalAdd(type === "unload" ? "pagehide" : type, listener, options);
         } as typeof window.addEventListener;
 
@@ -23,6 +24,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
             listener: EventListenerOrEventListenerObject | null,
             options?: boolean | EventListenerOptions,
         ) {
+            if (!listener) return;
             return originalRemove(type === "unload" ? "pagehide" : type, listener, options);
         } as typeof window.removeEventListener;
     }

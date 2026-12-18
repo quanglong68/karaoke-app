@@ -1,12 +1,16 @@
 package com.karaoke.backend.config;
 
 import com.karaoke.backend.exception.AppException;
+import com.karaoke.backend.service.RuntimeErrorMonitorService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -15,10 +19,22 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    private final RuntimeErrorMonitorService errorMonitorService;
+
+    public ApiExceptionHandler() {
+        this.errorMonitorService = null;
+    }
+
+    @Autowired
+    public ApiExceptionHandler(@Nullable RuntimeErrorMonitorService errorMonitorService) {
+        this.errorMonitorService = errorMonitorService;
+    }
 
     private static final Map<String, String> MESSAGES = Map.ofEntries(
             Map.entry("ROOM_NOT_FOUND", "Không tìm thấy phòng."),
@@ -160,9 +176,20 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, String>> handleUnexpected(Exception exception) {
-        log.error("Unhandled request error", exception);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error("INTERNAL_ERROR"));
+    public ResponseEntity<Map<String, String>> handleUnexpected(Exception exception, HttpServletRequest request) {
+        String errorId = UUID.randomUUID().toString().substring(0, 8);
+        log.error("Unhandled request error [errorId={}] at {}", errorId, request != null ? request.getRequestURI() : "?", exception);
+        if (errorMonitorService != null) {
+            try {
+                errorMonitorService.recordBackend500(errorId, exception, request);
+            } catch (Throwable ignored) {
+            }
+        }
+        Map<String, String> body = new LinkedHashMap<>();
+        body.put("code", "INTERNAL_ERROR");
+        body.put("errorId", errorId);
+        body.put("message", "Đã xảy ra lỗi [mã lỗi: " + errorId + "], vui lòng thử lại.");
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
     }
 
     private Map<String, String> error(String code) {
