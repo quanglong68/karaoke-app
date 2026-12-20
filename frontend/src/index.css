@@ -5849,6 +5849,7 @@ input[type="file"].p-input::file-selector-button {
 .kb-endgame-actions .pbtn,
 .kb-endgame-footer .pbtn,
 .kb-gift-scroll-btn,
+.kb-room-chip-btn,
 .game-header-meta .pbtn--sm {
   min-height: 36px;
 }
@@ -5856,6 +5857,7 @@ input[type="file"].p-input::file-selector-button {
 .solo-lb-score,
 .kb-solo-lb-score,
 .kb-lb-score,
+.kb-mini-lb__score,
 .kb-summary-score,
 .rank-score,
 .p-score {
