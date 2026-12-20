@@ -284,8 +284,11 @@ button {
 
 .pbtn:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
-  box-shadow: 2px 2px 0 var(--ink);
+  opacity: 1;
+  background: #e9dec7;
+  color: #53404c;
+  border-color: #73606c;
+  box-shadow: 2px 2px 0 rgba(67, 49, 61, 0.35);
 }
 
 .pbtn:focus-visible {
@@ -1376,7 +1379,7 @@ textarea.p-input {
   justify-items: center;
   gap: 4px;
   text-align: center;
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-size: 0.9rem;
 }
 
@@ -3822,8 +3825,15 @@ input[type="file"].p-input::file-selector-button {
     min-height: 0;
   }
 
+  .mobile-tab-stage .game-center {
+    padding-bottom: 14px;
+    scroll-padding-bottom: 72px;
+  }
+
   .mobile-game-bar {
     display: flex;
+    position: relative;
+    z-index: 40;
     flex: 0 0 auto;
     gap: 6px;
     padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
@@ -5174,7 +5184,7 @@ input[type="file"].p-input::file-selector-button {
 
 .kb-preset-chip--active,
 .kb-preset-chip--active.kb-preset-chip--premium {
-  background: var(--rose-2);
+  background: #82384a;
   background-image: none;
   color: var(--cream);
   border-color: var(--ink);
@@ -5183,7 +5193,7 @@ input[type="file"].p-input::file-selector-button {
 
 .kb-preset-chip--active span {
   color: var(--cream);
-  opacity: 0.92;
+  opacity: 1;
 }
 
 .kb-perk-card--premium {
@@ -5814,8 +5824,8 @@ input[type="file"].p-input::file-selector-button {
   top: calc(50% - 4px);
   transform: translateY(-50%);
   z-index: 3;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -5834,6 +5844,22 @@ input[type="file"].p-input::file-selector-button {
 .kb-gift-scroll-btn:hover {
   background: var(--mustard-soft);
   transform: translateY(-50%) scale(1.06);
+}
+
+.kb-endgame-actions .pbtn,
+.kb-endgame-footer .pbtn,
+.kb-gift-scroll-btn,
+.game-header-meta .pbtn--sm {
+  min-height: 36px;
+}
+
+.solo-lb-score,
+.kb-solo-lb-score,
+.kb-lb-score,
+.kb-summary-score,
+.rank-score,
+.p-score {
+  font-variant-numeric: tabular-nums;
 }
 
 .kb-gift-scroll-btn--left {
@@ -5958,10 +5984,12 @@ input[type="file"].p-input::file-selector-button {
 
 .kb-gift-banner-stack {
   position: absolute;
-  top: 58px;
-  left: 12px;
+  top: 52px;
+  right: 12px;
+  left: auto;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
   max-width: min(390px, calc(100% - 24px));
 }
@@ -8067,6 +8095,7 @@ input[type="file"].p-input::file-selector-button {
     justify-content: flex-start;
     gap: 6px;
     min-height: 0;
+    padding-bottom: 6px;
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
@@ -8131,7 +8160,8 @@ input[type="file"].p-input::file-selector-button {
 
   .leaderboard {
     grid-area: board;
-    position: static;
+    position: relative;
+    z-index: 1;
     max-height: 110px;
     min-height: 0;
     overflow: hidden;
@@ -8168,6 +8198,8 @@ input[type="file"].p-input::file-selector-button {
     margin-top: 0;
     padding: 5px 8px;
     gap: 5px;
+    position: relative;
+    z-index: 3;
   }
 
   .kb-gift-btn {

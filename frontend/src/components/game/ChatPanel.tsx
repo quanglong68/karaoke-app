@@ -25,6 +25,8 @@ function ChatPanel({ messages, onSend, userId, rateLimitNotice }: ChatPanelProps
     const logRef = useRef<HTMLDivElement | null>(null);
     const isNearBottomRef = useRef(true);
     const sendLockRef = useRef(false);
+    const recentSentTimesRef = useRef<number[]>([]);
+    const [localRateNotice, setLocalRateNotice] = useState<string | null>(null);
     const lastSentRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
     const prevCountRef = useRef(messages.length);
 
@@ -72,9 +74,17 @@ function ChatPanel({ messages, onSend, userId, rateLimitNotice }: ChatPanelProps
         const trimmed = inputMessage.trim().slice(0, MAX_CHAT_LENGTH);
         if (!trimmed) return;
         const now = Date.now();
+        recentSentTimesRef.current = recentSentTimesRef.current.filter((t) => now - t < 1500);
+        if (recentSentTimesRef.current.length >= 3) {
+            setLocalRateNotice("Bạn đang gửi quá nhanh — chờ 1 giây nhé!");
+            window.setTimeout(() => setLocalRateNotice(null), 1600);
+            return;
+        }
         if (trimmed === lastSentRef.current.text && now - lastSentRef.current.at < SEND_DEDUP_MS) {
             return;
         }
+        recentSentTimesRef.current.push(now);
+        setLocalRateNotice(null);
         sendLockRef.current = true;
         lastSentRef.current = { text: trimmed, at: now };
         onSend(trimmed);
@@ -124,10 +134,10 @@ function ChatPanel({ messages, onSend, userId, rateLimitNotice }: ChatPanelProps
                     </button>
                 )}
             </div>
-            {rateLimitNotice && (
+            {(rateLimitNotice || localRateNotice) && (
                 <div className="kb-chat-rate-notice" role="alert">
                     <PixelIcon name="warning" size={14} />
-                    <span>{rateLimitNotice}</span>
+                    <span>{rateLimitNotice || localRateNotice}</span>
                 </div>
             )}
             <div className="chat-form">
